@@ -3,12 +3,34 @@
 import Link from 'next/link';
 import {useRef, useState, type FormEvent} from 'react';
 import {useQuery} from '@tanstack/react-query';
-import {ArrowRight, Leaf, LoaderCircle, ShieldCheck} from 'lucide-react';
-import {FRONTEND_PREVIEW, VERCEL_DEMO, request, setSessionToken} from '@/lib/api';
+import {ArrowRight, Languages, LoaderCircle, ShieldCheck, Sprout} from 'lucide-react';
+import {ApiError, FRONTEND_PREVIEW, VERCEL_DEMO, request, setSessionToken} from '@/lib/api';
+import styles from './account-access.module.css';
 
 type Locale = 'en' | 'bn';
 type Role = 'farmer' | 'customer' | 'admin';
 type Purpose = 'login' | 'signup';
+type Channel = 'phone' | 'email';
+type AccountOptions = {
+  demo: boolean; signup: boolean; password_login: boolean;
+};
+type SignupProfile = {
+  name: string; age: number; role: 'farmer' | 'customer'; national_id: string; address: string;
+  gender: string; photo_base64: string; password: string; confirm_password: string;
+};
+type Warnings = Partial<Record<string, string>>;
+const PHOTO_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+
+function latinDigits(value: string) {
+  return value.replace(/[০-৯]/g, digit => String(digit.charCodeAt(0) - 0x09e6));
+}
+
+function bangladeshPhone(value: string) {
+  const digits = latinDigits(value).trim().replace(/[ -]/g, '');
+  return /^01[0-9]{9}$/.test(digits) ? '+88' + digits
+    : /^1[0-9]{9}$/.test(digits) ? '+880' + digits
+    : /^8801[0-9]{9}$/.test(digits) ? '+' + digits : digits;
+}
 
 function photoBase64(file: File) {
   return new Promise<string>((resolve, reject) => {
@@ -22,28 +44,43 @@ function photoBase64(file: File) {
 export function AccountAccess({locale, marketplace = false}: {locale: Locale; marketplace?: boolean}) {
   const t = (en: string, bn: string) => locale === 'bn' ? bn : en;
   const [purpose, setPurpose] = useState<Purpose>('login');
-  const [channel, setChannel] = useState<'phone' | 'email'>('phone');
-  const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
-  const [name, setName] = useState('');
-  const [age, setAge] = useState('');
-  const [role, setRole] = useState<'farmer' | 'customer'>('customer');
+  const [loginChannel, setLoginChannel] = useState<Channel>('phone');
+  const [signupChannel, setSignupChannel] = useState<Channel>('phone');
+  const [fieldsWithWarnings, setFieldsWithWarnings] = useState<Warnings>({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
   const options = useQuery({
     queryKey: ['auth-options'],
-    queryFn: () => request<{demo: boolean; signup: boolean}>('/auth/options'),
-    enabled: (!marketplace || VERCEL_DEMO) && !FRONTEND_PREVIEW,
+    queryFn: () => request<AccountOptions>('/auth/options'),
+    enabled: !FRONTEND_PREVIEW,
   });
-  const showAccountForm = !FRONTEND_PREVIEW && (!VERCEL_DEMO || options.data?.signup === true);
+  const showAccountForm = !FRONTEND_PREVIEW && (options.data?.password_login ?? !VERCEL_DEMO);
+  const signup = purpose === 'signup';
+  const signupReady = options.data?.signup === true;
+  const channel = signup ? signupChannel : loginChannel;
   const title = FRONTEND_PREVIEW ? t('Website preview', 'ওয়েবসাইটের প্রিভিউ')
     : !showAccountForm ? t('Explore AgroSphere', 'অ্যাগ্রোস্ফিয়ার ঘুরে দেখুন')
-    : purpose === 'signup' ? t('Create your account', 'অ্যাকাউন্ট তৈরি করুন') : t('Sign in to AgroSphere', 'অ্যাগ্রোস্ফিয়ারে প্রবেশ করুন');
-  const contact = channel === 'phone' ? phone : email;
-  const mobileFormat = t('Include +880. Enter exactly 14 characters, including +, as in +8801712345678.',
-    '+৮৮০ সহ লিখুন। + চিহ্নসহ ঠিক ১৪টি অক্ষর দিন, যেমন +৮৮০১৭১২৩৪৫৬৭৮।');
+    : signup ? t('Create your account', 'অ্যাকাউন্ট তৈরি করুন') : t('Sign in to AgroSphere', 'অ্যাগ্রোস্ফিয়ারে প্রবেশ করুন');
+  const mobileFormat = t('Enter a Bangladesh mobile number, such as 01712345678 or +8801712345678.',
+    'বাংলাদেশের একটি মোবাইল নম্বর লিখুন, যেমন ০১৭১২৩৪৫৬৭৮ বা +৮৮০১৭১২৩৪৫৬৭৮।');
   const nidFormat = t('Enter exactly 10, 13, or 17 digits.', 'ঠিক ১০, ১৩ অথবা ১৭টি অঙ্ক লিখুন।');
+
+  function fieldFeedback(name: string, hint?: string) {
+    const describedBy = [hint, fieldsWithWarnings[name] && `account-warning-${name}`].filter(Boolean).join(' ');
+    return {'aria-invalid': Boolean(fieldsWithWarnings[name]), 'aria-describedby': describedBy || undefined};
+  }
+
+  function warning(name: string) {
+    return fieldsWithWarnings[name]
+      && <small className="account-field-warning" id={`account-warning-${name}`}>{fieldsWithWarnings[name]}</small>;
+  }
+
+  function clearWarnings() {
+    setFieldsWithWarnings({});
+    setError('');
+  }
+
   function finish({token, user}: {token: string; user: {role: Role}}) {
     setSessionToken(token);
     const dest = user.role === 'admin' ? 'admin'
@@ -51,7 +88,7 @@ export function AccountAccess({locale, marketplace = false}: {locale: Locale; ma
     window.location.assign(`/${locale}/${dest}`);
   }
 
-  async function run(action: () => Promise<void>) {
+  async function run(stage: Purpose | 'demo', action: () => Promise<void>) {
     if (pending.current) return;
     pending.current = true;
     setBusy(true);
@@ -59,7 +96,28 @@ export function AccountAccess({locale, marketplace = false}: {locale: Locale; ma
     try {
       await action();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('Please try again.', 'আবার চেষ্টা করুন।'));
+      if (err instanceof ApiError) {
+        if (err.status === 429) {
+          setError(t('Too many attempts. Please wait before trying again.', 'অনেকবার চেষ্টা করা হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।'));
+        } else if (err.status === 401 && stage === 'login') {
+          setError(t('The contact or password is incorrect.', 'যোগাযোগের তথ্য বা পাসওয়ার্ড ভুল।'));
+        } else if (err.status === 409 && stage === 'signup') {
+          setError(t('An account already uses this email address or mobile number. Sign in to continue.',
+            'এই ইমেইল ঠিকানা বা মোবাইল নম্বর দিয়ে একটি অ্যাকাউন্ট খোলা আছে। এগিয়ে যেতে প্রবেশ করুন।'));
+        } else if (err.status === 503 && stage === 'signup') {
+          setError(t('Signup is temporarily unavailable. Please try again later.',
+            'নতুন অ্যাকাউন্ট খোলা সাময়িকভাবে বন্ধ। পরে আবার চেষ্টা করুন।'));
+        } else if (err.status === 422 && stage === 'signup') {
+          setError(t('Check your signup details and upload a valid portrait photo.',
+            'নিবন্ধনের তথ্য দেখুন এবং একটি সঠিক পাসপোর্ট আকারের ছবি দিন।'));
+        } else if (err.status === 0) {
+          setError(t('Check your internet connection and try again.', 'ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।'));
+        } else {
+          setError(err.message);
+        }
+      } else {
+        setError(t('Could not complete this step. Try again.', 'এই ধাপটি শেষ করা যায়নি। আবার চেষ্টা করুন।'));
+      }
     } finally {
       pending.current = false;
       setBusy(false);
@@ -68,28 +126,67 @@ export function AccountAccess({locale, marketplace = false}: {locale: Locale; ma
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const fields = new FormData(e.currentTarget);
-    await run(async () => {
-      if (purpose === 'login') {
+    if (pending.current || (signup && !signupReady)) return;
+    const form = e.currentTarget;
+    const fields = new FormData(form);
+    const value = (field: string) => String(fields.get(field) || '');
+    const contact = channel === 'phone' ? bangladeshPhone(value('contact')) : value('contact').trim();
+    const password = value('password');
+    const invalid: Warnings = {};
+    if (channel === 'phone' && !/^\+8801[0-9]{9}$/.test(contact)) invalid.contact = mobileFormat;
+    if (channel === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact)) {
+      invalid.contact = t('Enter an email address such as name@example.com.', 'name@example.com-এর মতো একটি ইমেইল ঠিকানা লিখুন।');
+    }
+    if (!password || (signup && ([...password].length < 10 || [...password].length > 128))) {
+      invalid.password = signup
+        ? t('Use 10 to 128 characters for your password.', 'পাসওয়ার্ডে ১০ থেকে ১২৮টি অক্ষর ব্যবহার করুন।')
+        : t('Enter your password.', 'পাসওয়ার্ড লিখুন।');
+    }
+    const name = value('name').trim();
+    const ageDigits = latinDigits(value('age'));
+    const age = Number(ageDigits);
+    const nationalId = latinDigits(value('national_id'));
+    const address = value('address').trim();
+    const gender = value('gender');
+    const photo = fields.get('photo');
+    const confirmPassword = value('confirm_password');
+    if (signup) {
+      if (!name) invalid.name = t('Enter your full name.', 'আপনার পুরো নাম লিখুন।');
+      if (!/^[0-9]{1,3}$/.test(ageDigits) || age < 1 || age > 120) {
+        invalid.age = t('Enter a whole number from 1 to 120.', '১ থেকে ১২০-এর মধ্যে একটি পূর্ণ সংখ্যা লিখুন।');
+      }
+      if (!/^(?:[0-9]{10}|[0-9]{13}|[0-9]{17})$/.test(nationalId)) invalid.national_id = nidFormat;
+      if (!gender) invalid.gender = t('Choose an option.', 'একটি বিকল্প বেছে নিন।');
+      if ([...address].length < 5) {
+        invalid.address = t('Enter your address using at least 5 characters.', 'কমপক্ষে ৫টি অক্ষরে আপনার ঠিকানা লিখুন।');
+      }
+      if (!(photo instanceof File) || !photo.size || photo.size > 1024 * 1024 || !PHOTO_TYPES.has(photo.type)) {
+        invalid.photo = t('Choose a JPG, PNG, or WebP portrait up to 1 MB.', '১ এমবির মধ্যে একটি জেপিজি, পিএনজি বা ওয়েবপি ছবি বেছে নিন।');
+      }
+      if (!confirmPassword || password !== confirmPassword) {
+        invalid.confirm_password = t('Enter the same password again.', 'একই পাসওয়ার্ড আবার লিখুন।');
+      }
+    }
+    setFieldsWithWarnings(invalid);
+    if (Object.keys(invalid).length > 0) {
+      setError(t('Check the highlighted fields.', 'চিহ্নিত ঘরগুলো ঠিক করুন।'));
+      const first = Array.from(form.elements).find(field =>
+        (field instanceof HTMLInputElement || field instanceof HTMLSelectElement || field instanceof HTMLTextAreaElement)
+        && Boolean(invalid[field.name]));
+      if (first instanceof HTMLElement) first.focus();
+      return;
+    }
+    await run(purpose, async () => {
+      if (!signup) {
         finish(await request<Parameters<typeof finish>[0]>('/auth/password', {
-          method: 'POST', body: JSON.stringify({contact, password: fields.get('password')}),
+          method: 'POST', body: JSON.stringify({contact, password}),
         }));
         return;
       }
-      const password = String(fields.get('password') || '');
-      const confirmPassword = String(fields.get('confirm_password') || '');
-      if (password !== confirmPassword) throw new Error(t('Passwords must match.', 'পাসওয়ার্ড দুটি মিলতে হবে।'));
-      const photo = fields.get('photo');
-      if (!(photo instanceof File) || !photo.size || photo.size > 1024 * 1024) {
-        throw new Error(t('Choose a portrait photo up to 1 MB.', 'সর্বোচ্চ ১ এমবির একটি পাসপোর্ট আকারের ছবি বেছে নিন।'));
-      }
-      const profile = {
-        name, age: Number(age), role,
-        national_id: String(fields.get('national_id') || ''),
-        permanent_address: String(fields.get('permanent_address') || ''),
-        present_address: String(fields.get('present_address') || ''),
-        ward_number: String(fields.get('ward_number') || ''),
-        gender: String(fields.get('gender') || ''),
+      if (!(photo instanceof File)) return;
+      const profile: SignupProfile = {
+        name, age, role: value('role') === 'farmer' ? 'farmer' : 'customer',
+        national_id: nationalId, address, gender,
         photo_base64: await photoBase64(photo),
         password,
         confirm_password: confirmPassword,
@@ -100,110 +197,156 @@ export function AccountAccess({locale, marketplace = false}: {locale: Locale; ma
     });
   }
 
-  return <main className="account-access">
-    <section className="account-brand">
-      <div className="account-farm-art" aria-hidden="true"/>
-      <div className="account-brand-copy">
-        <div className="account-mark"><Leaf size={24}/> AgroSphere AI</div>
-        <h1>
-          <span className="account-headline-line"><span>{t('From farm', 'খামার থেকে')}</span></span>{' '}
-          <span className="account-headline-line"><span>{t('to market', 'বাজারে')}</span></span>
-        </h1>
-        <p>{t('Screen crop leaves, sell your harvest, or buy directly from growers.', 'ফসলের পাতা পরীক্ষা করুন, ফসল বিক্রি করুন অথবা কৃষকের কাছ থেকে কিনুন।')}</p>
-        <Link className="account-language" href={`/${locale === 'en' ? 'bn' : 'en'}${marketplace ? '/marketplace/auth' : ''}`}>
-          {locale === 'en' ? 'বাংলা' : 'English'}
+  return <main className={styles.screen} lang={locale}>
+    <header className={styles.masthead}>
+      <Link className={styles.wordmark} href={`/${locale}`}>
+        <span><Sprout size={21} aria-hidden="true"/></span>AgroSphere
+      </Link>
+      <nav className={styles.mastActions} aria-label={t('Account links', 'অ্যাকাউন্টের লিংক')}>
+        {!FRONTEND_PREVIEW && <Link href={`/${locale}/admin`}>
+          <ShieldCheck size={17} aria-hidden="true"/>{t('Admin sign in', 'অ্যাডমিন সাইন ইন')}
+        </Link>}
+        <Link className={styles.language} hrefLang={locale === 'en' ? 'bn' : 'en'}
+          href={`/${locale === 'en' ? 'bn' : 'en'}${marketplace ? '/marketplace/auth' : ''}`}>
+          <Languages size={17} aria-hidden="true"/>{locale === 'en' ? 'বাংলা' : 'English'}
         </Link>
-      </div>
-    </section>
-    <section className="account-form" aria-labelledby="account-title">
-      {showAccountForm && <div className="account-mode" data-purpose={purpose} role="group" aria-label={t('Account options', 'অ্যাকাউন্টের বিকল্প')}>
-        {(['login', 'signup'] as const).map(mode => <button key={mode} type="button"
-          aria-pressed={purpose === mode} disabled={busy} onClick={() => {
-            setPurpose(mode);
-            setError('');
-          }}>
-          {mode === 'login' ? t('Sign in', 'প্রবেশ করুন') : t('Sign up', 'অ্যাকাউন্ট খুলুন')}
-        </button>)}
-      </div>}
-      <h2 id="account-title" className="ui-reveal" key={purpose}>{title}</h2>
-      {FRONTEND_PREVIEW && <p>{t('Sign-in, account creation, and farm tools will be available when the AgroSphere API is connected.',
-        'অ্যাগ্রোস্ফিয়ার এপিআই সংযুক্ত হলে সাইন ইন, অ্যাকাউন্ট তৈরি ও খামারের টুল ব্যবহার করা যাবে।')}</p>}
-      {VERCEL_DEMO && !showAccountForm && <p>{t('Start a private demo workspace with a sample farm. Use sample data. Uploaded photos may reset.',
-        'নমুনা খামার নিয়ে একটি ব্যক্তিগত ডেমো শুরু করুন। নমুনা তথ্য ব্যবহার করুন। আপলোড করা ছবি মুছে যেতে পারে।')}</p>}
-      {VERCEL_DEMO && options.isError && <p className="error" role="alert">{t('The demo service is temporarily unavailable.', 'ডেমো সেবাটি সাময়িকভাবে পাওয়া যাচ্ছে না।')}</p>}
-      {showAccountForm && <form onSubmit={submit} className="account-fields" aria-busy={busy}>
-        {purpose === 'signup' && <>
-          <label>{t('Full name', 'পুরো নাম')}<input autoComplete="name" value={name} onChange={e => setName(e.target.value)} maxLength={120} required disabled={busy}/></label>
-          <label>{t('Age in years', 'বয়স (বছর)')}<input type="number" min={1} max={120} step={1} value={age} onChange={e => setAge(e.target.value)} required disabled={busy}/></label>
-          <label>{t('Account type', 'অ্যাকাউন্টের ধরন')}<select value={role} onChange={e => setRole(e.target.value === 'farmer' ? 'farmer' : 'customer')} disabled={busy}>
-            <option value="customer">{t('Customer · Buy produce', 'ক্রেতা · পণ্য কিনুন')}</option>
-            <option value="farmer">{t('Farmer · Sell produce and use AgroDoctor', 'কৃষক · পণ্য বিক্রি ও অ্যাগ্রোডক্টর ব্যবহার করুন')}</option>
-          </select></label>
-          <fieldset className="account-identity ui-reveal" disabled={busy}>
-            <legend>{t('Private signup details', 'নিবন্ধনের ব্যক্তিগত তথ্য')}</legend>
-            <label>{t('Bangladesh national ID number', 'বাংলাদেশের জাতীয় পরিচয়পত্র নম্বর')}
-              <input name="national_id" inputMode="numeric" autoComplete="off"
-                pattern="(?:[0-9০-৯]{10}|[0-9০-৯]{13}|[0-9০-৯]{17})" required
-                aria-describedby="nid-format" title={nidFormat}/>
-              <small id="nid-format">{nidFormat}</small>
-            </label>
-            <label>{t('Gender', 'লিঙ্গ')}<select name="gender" defaultValue="" required>
-              <option value="" disabled>{t('Choose an option', 'বেছে নিন')}</option>
-              <option value="male">{t('Male', 'পুরুষ')}</option>
-              <option value="female">{t('Female', 'মহিলা')}</option>
+      </nav>
+    </header>
+    <div className={styles.layout}>
+      <section className={styles.welcome} aria-labelledby="account-welcome-title">
+        <div className={`account-farm-art ${styles.fieldscape}`} aria-hidden="true"/>
+        <div className={styles.welcomeCopy}>
+          <h1 id="account-welcome-title">
+            <span className="account-headline-line"><span>{t('From farm', 'খামার থেকে')}</span></span>{' '}
+            <span className="account-headline-line"><span>{t('to market', 'বাজারে')}</span></span>
+          </h1>
+          <p>{t('Check crop photos, plan for rain, and compare selling prices.',
+            'ফসলের ছবি পরীক্ষা করুন, বৃষ্টির জন্য প্রস্তুতি নিন ও বিক্রির দাম তুলনা করুন।')}</p>
+        </div>
+      </section>
+      <section className={`account-form ${styles.formPane}`} aria-labelledby="account-title">
+        {showAccountForm && <div className={styles.modes} role="group" aria-label={t('Account options', 'অ্যাকাউন্টের বিকল্প')}>
+          {(['login', 'signup'] as const).map(mode => <button key={mode} type="button"
+            aria-pressed={purpose === mode} disabled={busy} onClick={() => {
+              if (purpose === mode) return;
+              setPurpose(mode);
+              clearWarnings();
+            }}>
+            {mode === 'login' ? t('Sign in', 'প্রবেশ করুন') : t('Sign up', 'অ্যাকাউন্ট খুলুন')}
+          </button>)}
+        </div>}
+      <h2 id="account-title" className="ui-reveal" key={`title-${purpose}`}>{title}</h2>
+        {showAccountForm && !signup && <p className={styles.description}>{t(
+          'Use your mobile number or email to open your workspace.',
+          'আপনার কাজের জায়গা খুলতে মোবাইল নম্বর বা ইমেইল ব্যবহার করুন।',
+        )}</p>}
+        {showAccountForm && signup && signupReady && <p className={styles.description}>{t(
+          'Use a mobile number or email to create your account.',
+          'মোবাইল নম্বর বা ইমেইল দিয়ে আপনার অ্যাকাউন্ট তৈরি করুন।',
+        )}</p>}
+        {FRONTEND_PREVIEW && <p>{t('Sign-in, account creation, and farm tools will be available when the AgroSphere API is connected.',
+          'অ্যাগ্রোস্ফিয়ার এপিআই সংযুক্ত হলে সাইন ইন, অ্যাকাউন্ট তৈরি ও খামারের টুল ব্যবহার করা যাবে।')}</p>}
+        {VERCEL_DEMO && !showAccountForm && <p>{t('Start a private demo workspace with a sample farm. Use sample data. Uploaded photos may reset.',
+          'নমুনা খামার নিয়ে একটি ব্যক্তিগত ডেমো শুরু করুন। নমুনা তথ্য ব্যবহার করুন। আপলোড করা ছবি মুছে যেতে পারে।')}</p>}
+        {VERCEL_DEMO && !showAccountForm && options.isError && <p className="error" role="alert">{t('The demo service is temporarily unavailable.', 'ডেমো সেবাটি সাময়িকভাবে পাওয়া যাচ্ছে না।')}</p>}
+        {showAccountForm && signup && !signupReady && <p className="notice" role="status">
+          {options.isPending ? t('Checking whether signup is available…', 'নতুন অ্যাকাউন্ট খোলা যাবে কি না দেখা হচ্ছে…')
+            : t('Signup is unavailable. You can still sign in to an existing account.',
+              'এখন নতুন অ্যাকাউন্ট খোলা যাচ্ছে না। আগে থেকে অ্যাকাউন্ট থাকলে প্রবেশ করতে পারেন।')}
+        </p>}
+        {showAccountForm && (!signup || signupReady) &&
+          <form key={purpose} onSubmit={submit} className={`account-fields ${styles.fields}`} data-mode={purpose} aria-busy={busy} noValidate
+            onChange={e => {
+              const target = e.target;
+              if ((target instanceof HTMLInputElement || target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement)
+                && fieldsWithWarnings[target.name]) {
+                setFieldsWithWarnings(previous => ({...previous, [target.name]: undefined}));
+              }
+            }}>
+            {signup && <>
+              <label className={styles.wideField}>{t('Full name', 'পুরো নাম')}
+                <input name="name" autoComplete="name" maxLength={120} required disabled={busy} {...fieldFeedback('name')}/>{warning('name')}
+              </label>
+              <label>{t('Age in years', 'বয়স (বছর)')}
+                <input name="age" inputMode="numeric" maxLength={3} required disabled={busy} {...fieldFeedback('age')}/>{warning('age')}
+              </label>
+              <label>{t('Account type', 'অ্যাকাউন্টের ধরন')}<select name="role" defaultValue="customer" disabled={busy}>
+                <option value="customer">{t('Customer', 'ক্রেতা')}</option>
+                <option value="farmer">{t('Farmer', 'কৃষক')}</option>
+              </select></label>
+              <fieldset className={styles.identity} disabled={busy}>
+                <legend>{t('Private signup details', 'নিবন্ধনের ব্যক্তিগত তথ্য')}</legend>
+                <label>{t('Bangladesh national ID number', 'বাংলাদেশের জাতীয় পরিচয়পত্র নম্বর')}
+                  <input name="national_id" inputMode="numeric" autoComplete="off"
+                    pattern="(?:[0-9০-৯]{10}|[0-9০-৯]{13}|[0-9০-৯]{17})" required
+                    maxLength={17} {...fieldFeedback('national_id', fieldsWithWarnings.national_id ? undefined : 'nid-format')}/>
+                  {warning('national_id') || <small id="nid-format">{nidFormat}</small>}
+                </label>
+                <label>{t('Gender', 'লিঙ্গ')}<select name="gender" defaultValue="" required {...fieldFeedback('gender')}>
+                  <option value="" disabled>{t('Choose an option', 'বেছে নিন')}</option>
+                  <option value="male">{t('Male', 'পুরুষ')}</option>
+                  <option value="female">{t('Female', 'মহিলা')}</option>
+                </select>{warning('gender')}</label>
+                <label className={styles.wideField}>{t('Address', 'ঠিকানা')}<textarea name="address" rows={2} autoComplete="street-address"
+                  minLength={5} maxLength={500} required {...fieldFeedback('address')}/>{warning('address')}</label>
+                <div className={styles.wideField}>
+                  <label>{t('Passport-size photo', 'পাসপোর্ট আকারের ছবি')}<input name="photo" type="file"
+                    accept="image/jpeg,image/png,image/webp" required {...fieldFeedback('photo', 'account-photo-hint')}/></label>
+                  {warning('photo')}
+                  <small id="account-photo-hint">{t('JPG, PNG, or WebP up to 1 MB. These details stay private.',
+                    'জেপিজি, পিএনজি বা ওয়েবপি, সর্বোচ্চ ১ এমবি। এই তথ্য ব্যক্তিগত থাকবে।')}</small>
+                </div>
+                <label>{t('Set password', 'পাসওয়ার্ড দিন')}<input name="password" type="password" autoComplete="new-password"
+                  minLength={10} maxLength={128} required {...fieldFeedback('password')}/>{warning('password')}</label>
+                <label>{t('Confirm password', 'পাসওয়ার্ড আবার লিখুন')}<input name="confirm_password" type="password" autoComplete="new-password"
+                  minLength={10} maxLength={128} required {...fieldFeedback('confirm_password')}/>{warning('confirm_password')}</label>
+              </fieldset>
+            </>}
+            <label>{t('Account contact', 'অ্যাকাউন্টের যোগাযোগের মাধ্যম')}<select
+              value={channel} disabled={busy} onChange={e => {
+                const selected = e.target.value === 'email' ? 'email' : 'phone';
+                if (signup) setSignupChannel(selected);
+                else setLoginChannel(selected);
+                setFieldsWithWarnings(previous => ({...previous, contact: undefined}));
+                setError('');
+              }}
+            >
+              <option value="phone">{t('Mobile number', 'মোবাইল নম্বর')}</option>
+              <option value="email">{t('Email', 'ইমেইল')}</option>
             </select></label>
-            <label>{t('Permanent address', 'স্থায়ী ঠিকানা')}<textarea name="permanent_address" rows={2} minLength={5} maxLength={500} required/></label>
-            <label>{t('Present address', 'বর্তমান ঠিকানা')}<textarea name="present_address" rows={2} minLength={5} maxLength={500} required/></label>
-            <label>{t('Ward number', 'ওয়ার্ড নম্বর')}<input name="ward_number" inputMode="numeric" pattern="[0-9]{1,4}" required/></label>
-            <label>{t('Passport-size photo', 'পাসপোর্ট আকারের ছবি')}<input name="photo" type="file" accept="image/jpeg,image/png,image/webp" required/></label>
-            <small>{t('JPG, PNG, or WebP up to 1 MB. These details stay private.', 'জেপিজি, পিএনজি বা ওয়েবপি, সর্বোচ্চ ১ এমবি। এই তথ্য ব্যক্তিগত থাকবে।')}</small>
-            <label>{t('Set password', 'পাসওয়ার্ড দিন')}<input name="password" type="password" autoComplete="new-password" minLength={10} maxLength={128} required/></label>
-            <label>{t('Confirm password', 'পাসওয়ার্ড আবার লিখুন')}<input name="confirm_password" type="password" autoComplete="new-password" minLength={10} maxLength={128} required/></label>
-          </fieldset>
-        </>}
-        <label>{t('Account contact', 'অ্যাকাউন্টের যোগাযোগের মাধ্যম')}<select
-          value={channel} disabled={busy} onChange={e => {
-            setChannel(e.target.value === 'email' ? 'email' : 'phone');
-            setError('');
-          }}
-        >
-          <option value="phone">{t('Mobile number', 'মোবাইল নম্বর')}</option>
-          <option value="email">{t('Email', 'ইমেইল')}</option>
-        </select></label>
-        {channel === 'phone' ? <label>
-          {t('Mobile number', 'মোবাইল নম্বর')}
-          <input type="tel" autoComplete="tel" value={phone} placeholder="+8801712345678"
-            onChange={e => setPhone(e.target.value.replace(/[০-৯]/g, digit => String(digit.charCodeAt(0) - 0x09e6)))}
-            pattern={'\\+8801[0-9]{9}'} required disabled={busy}
-            aria-describedby="bd-phone-hint" title={mobileFormat}/>
-          <small id="bd-phone-hint">{mobileFormat}</small>
-        </label> : <label>
-          {t('Email address', 'ইমেইল ঠিকানা')}
-          <input type="email" value={email} onChange={e => setEmail(e.target.value)} autoComplete="email"
-            autoCapitalize="none" spellCheck={false} maxLength={254} required disabled={busy}
-            placeholder="name@gmail.com"/>
-        </label>}
-        {purpose === 'login' && <label>{t('Password', 'পাসওয়ার্ড')}
-          <input name="password" type="password" autoComplete="current-password" required disabled={busy}/>
-        </label>}
-        <button className="btn primary" disabled={busy}>
-          {purpose === 'signup' ? t('Create account', 'অ্যাকাউন্ট তৈরি করুন') : t('Sign in', 'প্রবেশ করুন')}
-          {busy ? <LoaderCircle size={16} className="account-spinner" aria-hidden="true"/> : <ArrowRight size={16} aria-hidden="true"/>}
-        </button>
-      </form>}
-      {error && <p className="error" role="alert">{error}</p>}
-      {(VERCEL_DEMO || (options.data?.demo && !marketplace)) && <button type="button" className={showAccountForm ? 'btn secondary' : 'btn primary'} disabled={busy || !options.data?.demo}
-        onClick={() => void run(async () => {
-          const {token} = await request<{token: string}>('/auth/demo', {
-            method: 'POST', body: JSON.stringify({name: t('Demo farmer', 'ডেমো কৃষক')}),
-          });
-          finish({token, user: {role: 'farmer'}});
-        })}>
-        <ShieldCheck size={16}/>{t('Explore a demo farm', 'ডেমো খামার দেখুন')}
-      </button>}
-      {!FRONTEND_PREVIEW && <Link className="account-admin-link" href={'/' + locale + '/admin'}>
-        <ShieldCheck size={17} aria-hidden="true"/>{t('Admin sign in', 'অ্যাডমিন সাইন ইন')}
-      </Link>}
-    </section>
+            {channel === 'phone' ? <label key="phone">
+              {t('Mobile number', 'মোবাইল নম্বর')}
+              <input name="contact" type="tel" autoComplete="tel" placeholder="01712345678" maxLength={30}
+                required disabled={busy} {...fieldFeedback('contact', fieldsWithWarnings.contact ? undefined : 'bd-phone-hint')}/>
+              {warning('contact') || <small id="bd-phone-hint">{t('Start with 01 or +8801.', '০১ বা +৮৮০১ দিয়ে শুরু করুন।')}</small>}
+            </label> : <label key="email">
+              {t('Email address', 'ইমেইল ঠিকানা')}
+              <input name="contact" type="email" autoComplete="email"
+                autoCapitalize="none" spellCheck={false} maxLength={254} required disabled={busy}
+                placeholder="name@example.com" {...fieldFeedback('contact')}/>
+              {warning('contact')}
+            </label>}
+            {purpose === 'login' && <label>{t('Password', 'পাসওয়ার্ড')}
+              <input name="password" type="password" autoComplete="current-password" maxLength={1024}
+                required disabled={busy} {...fieldFeedback('password')}/>{warning('password')}
+            </label>}
+            <button className={`btn primary ${styles.submit}`} disabled={busy}>
+              {signup ? t('Create account', 'অ্যাকাউন্ট তৈরি করুন') : t('Sign in', 'প্রবেশ করুন')}
+              {busy ? <LoaderCircle size={16} className="account-spinner" aria-hidden="true"/> : <ArrowRight size={16} aria-hidden="true"/>}
+            </button>
+          </form>}
+        {error && <p className="error" role="alert">{error}</p>}
+        {(VERCEL_DEMO || (options.data?.demo && !marketplace)) && (!signup || !signupReady) &&
+        <button type="button" className={`btn ${showAccountForm ? 'secondary' : 'primary'} ${styles.demo}`} disabled={busy || !options.data?.demo}
+          onClick={() => void run('demo', async () => {
+            const {token} = await request<{token: string}>('/auth/demo', {
+              method: 'POST', body: JSON.stringify({name: t('Demo farmer', 'ডেমো কৃষক')}),
+            });
+            finish({token, user: {role: 'farmer'}});
+          })}>
+          <Sprout size={18} aria-hidden="true"/>{t('Explore a demo farm', 'ডেমো খামার দেখুন')}
+        </button>}
+      </section>
+    </div>
   </main>;
 }

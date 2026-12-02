@@ -98,6 +98,7 @@ def main() -> int:
         # An older complete API key pair would otherwise take precedence.
         if args.account_token:
             credentials.update({name: '' for name in PROVIDER_KEYS[1:]})
+        credentials['ENABLE_SMS_VERIFICATION'] = '1'
     try:
         initialize(path)
     except (ValueError, UnicodeError):

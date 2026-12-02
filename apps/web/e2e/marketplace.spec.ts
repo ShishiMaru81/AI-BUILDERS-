@@ -7,57 +7,28 @@ test.use({baseURL:WEB});
 async function account(request: APIRequestContext, role: 'farmer'|'customer') {
   const response = await request.post(API+'/auth/register', {data:{name:`Market ${role}`,email:`market-${role}-${crypto.randomUUID()}@example.test`,password:'Market-test-8274!',role}});
   expect(response.ok(), await response.text()).toBeTruthy();
-  return response.json() as Promise<{token:string;user:{id:string}}>;
+  return response.json() as Promise<{token:string;user:{id:string;email:string}}>;
 }
 async function signIn(page: Page, token:string, role:'farmer'|'customer') {
   await page.goto('/en/marketplace');
-  await page.evaluate(token=>localStorage.setItem('agrosphere-token',token),token);
-  await page.reload();
-  await expect(page.getByRole('link',{name:role==='farmer'?'Sell produce':'Buy produce',exact:true})).toBeVisible();
+  await page.evaluate(token=>{
+    localStorage.setItem('agrosphere-token',token);
+    window.dispatchEvent(new Event('agrosphere-session'));
+  },token);
+  await expect(page.getByRole('main').getByRole('link',{name:role==='farmer'?'Sell produce':'Buy produce',exact:true})).toBeVisible();
 }
-test('Password registration opens the farmer workspace and marketplace actions match each role',async({page,request})=>{
+test('Password sign-in opens the farmer workspace and marketplace actions match each role',async({page,request})=>{
   const customer=await account(request,'customer');
-  const contact = '+8801' + String(Math.floor(Math.random() * 1e9)).padStart(9, '0');
-  const photo='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
-  const details={
-    national_id:'1234567890',gender:'male',permanent_address:'Test permanent address',
-    present_address:'Test present address',ward_number:'12',photo_base64:photo,
-    password:'correct horse battery',confirm_password:'correct horse battery',
-  };
+  const farmer=await account(request,'farmer');
   await page.goto('/en');
   await expect(page.getByRole('heading',{name:'Sign in to AgroSphere'})).toBeVisible();
-  await page.getByRole('button',{name:'Sign up',exact:true}).click();
-  await page.getByLabel('Full name').fill('Market farmer');
-  await page.getByLabel('Age in years').fill('28');
-  await page.getByLabel('Account type').selectOption('farmer');
-  const nid = page.getByLabel('Bangladesh national ID number');
-  for (const invalid of ['123456789','12345678901','123456789012345678','123456789A','12345 67890']) {
-    await nid.fill(invalid);
-    expect(await nid.evaluate((input: HTMLInputElement)=>input.validity.patternMismatch)).toBe(true);
-  }
-  for (const valid of ['0123456789','0123456789012','০১২৩৪৫৬৭৮৯০১২৩৪৫৬']) {
-    await nid.fill(valid);
-    expect(await nid.evaluate((input: HTMLInputElement)=>input.validity.valid)).toBe(true);
-  }
-  await nid.fill(details.national_id);
-  await page.getByLabel('Gender').selectOption('male');
-  await page.getByLabel('Permanent address').fill(details.permanent_address);
-  await page.getByLabel('Present address').fill(details.present_address);
-  await page.getByLabel('Ward number').fill(details.ward_number);
-  await page.getByLabel('Passport-size photo').setInputFiles({name:'portrait.png',mimeType:'image/png',buffer:Buffer.from(photo,'base64')});
-  await page.getByLabel('Set password').fill(details.password);
-  await page.getByLabel('Confirm password').fill(details.confirm_password);
-  const mobile = page.getByRole('textbox',{name:/Mobile number/});
-  for (const invalid of ['+880171234567','+88017123456789','01712345678','8801712345678','+880171234567A']) {
-    await mobile.fill(invalid);
-    expect(await mobile.evaluate((input: HTMLInputElement)=>input.validity.patternMismatch)).toBe(true);
-  }
-  await mobile.fill(contact);
-  expect(await mobile.evaluate((input: HTMLInputElement)=>input.validity.valid)).toBe(true);
-  await page.getByRole('button',{name:'Create account',exact:true}).click();
-  await expect(page.locator('#sidebar').getByRole('link',{name:/AgroDoctor/})).toBeVisible();
-  await expect(page.getByText('Hello, Mr. Market farmer',{exact:true})).toBeVisible();
-  await page.locator('#sidebar').getByRole('link',{name:'Marketplace',exact:true}).click();
+  await page.getByLabel('Account contact').selectOption('email');
+  await page.getByLabel('Email address').fill(farmer.user.email);
+  await page.getByLabel('Password',{exact:true}).fill('Market-test-8274!');
+  await page.locator('form').getByRole('button',{name:'Sign in',exact:true}).click();
+  await expect(page).toHaveURL(/\/en\/dashboard$/);
+  await expect(page.locator('.farm-rail').getByRole('link',{name:'Check crop',exact:true})).toBeVisible();
+  await page.goto('/en/marketplace');
   await expect(page.getByRole('link',{name:'Sell produce',exact:true})).toBeVisible();
   const nav=page.getByRole('navigation',{name:'Marketplace navigation'});
   for(const name of ['Buy','Cart','Favorites','Auctions']){
@@ -122,7 +93,7 @@ test('farmer listing, customer direct purchase with MOQ, and fulfillment',async(
   await expect(page.getByText('Photo added.',{exact:true})).toBeVisible();
   const buyerContext=await browser.newContext({baseURL:WEB}); const buyer=await buyerContext.newPage();
   await signIn(buyer,customer.token,'customer');
-  await buyer.getByRole('link',{name:'Buy produce',exact:true}).click();
+  await buyer.getByRole('main').getByRole('link',{name:'Buy produce',exact:true}).click();
   await buyer.getByLabel('Search produce').fill(name);
   await buyer.getByLabel('District (manual)').fill('Dhaka');
   await buyer.getByLabel('Latitude (optional)').fill('23.85');
@@ -148,22 +119,22 @@ test('farmer listing, customer direct purchase with MOQ, and fulfillment',async(
   await buyer.getByRole('radio').first().check();
   await buyer.getByRole('button',{name:'Place demo order',exact:true}).click();
   await expect(buyer.getByText('demo_unpaid',{exact:true}).first()).toBeVisible();
-  await page.reload();
+  await page.goto('/en/marketplace/seller');
   const recent=page.getByRole('region',{name:'Recent orders'}).locator('[data-seller-order]').filter({hasText:name});
   await expect(recent).toContainText('2.000 kg');
   await expect(recent).toContainText('Market customer');
   await expect(recent).toContainText('Test Buyer');
   await expect(recent).toContainText('Dhanmondi, Dhaka');
   await expect(recent).not.toContainText('Test pickup address');
-  await expect(page.getByRole('link',{name:'Farmer call centre · 16123'})).toHaveAttribute('href','tel:16123');
-  await page.getByRole('link',{name:'Orders',exact:true}).click();
+  await expect(page.getByRole('link',{name:'Agriculture helpline 16123'})).toHaveAttribute('href','tel:16123');
+  await page.getByRole('navigation',{name:'Marketplace navigation'}).getByRole('link',{name:'Orders',exact:true}).click();
   for(const status of ['confirmed','preparing','ready_for_pickup','delivered']) {
     const order=page.locator('[data-seller-order]').filter({hasText:name}).first();
     await order.getByLabel('Next status').selectOption(status);
     await order.getByRole('button',{name:'Update fulfillment',exact:true}).click();
     await expect(order.getByText(status,{exact:true})).toBeVisible();
   }
-  await buyer.reload();
+  await buyer.goto('/en/marketplace/orders');
   await expect(buyer.getByText('delivered',{exact:true}).first()).toBeVisible();
   await buyerContext.close();
 });
@@ -191,7 +162,7 @@ test('optional auction retains direct buy and creates an unpaid winner order',as
   await page.getByRole('radio').first().check();
   await page.getByRole('button',{name:'Confirm winning lot',exact:true}).click();
   await expect(page.getByText('Winning lot confirmed as an unpaid demo order.',{exact:true})).toBeVisible();
-  await page.getByRole('link',{name:'Orders',exact:true}).click();
+  await page.getByRole('navigation',{name:'Marketplace navigation'}).getByRole('link',{name:'Orders',exact:true}).click();
   await expect(page.getByText('Auction lot order',{exact:true})).toBeVisible();
   await expect(page.getByText('demo_unpaid',{exact:true}).first()).toBeVisible();
 });

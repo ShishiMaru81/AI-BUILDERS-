@@ -31,7 +31,7 @@ The current demo uses this chat's isolated work/multicrop-demo.db and work/multi
 
 ## Roles and authentication
 
-Public signup with a phone number or email accepts only farmer and customer roles. The password signup form does not require an OTP. OTP verification uses separate endpoints and provider configuration. Legacy password registration is off by default. Passwords use salted scrypt and random session tokens are stored as SHA-256 digests. Protected marketplace changes check the current account role, activity and ownership. Suspension invalidates sessions. The server prevents suspension or removal of the last active admin. Login and signup have per-process rate limits.
+Public signup with a phone number or email accepts farmer and customer roles. The form creates a password account and stores one encrypted address. The contact is recorded as unverified. Legacy password registration is disabled by default and is used for isolated test fixtures. Passwords use salted scrypt and random session tokens are stored as SHA-256 digests. Protected marketplace changes check the current account role, activity and ownership. Suspension invalidates sessions. The server prevents suspension or removal of the last active admin. Login and signup have per-process rate limits.
 
 Existing demo accounts retain farmer access. New regular accounts do not inherit another user's farms, orders or addresses. Role-sensitive queries are keyed by account identity; session initialization preserves public catalog loading, and stale identity responses are discarded.
 

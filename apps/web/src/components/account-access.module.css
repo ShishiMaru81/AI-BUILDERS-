@@ -1,0 +1,461 @@
+.screen {
+  --canvas: #f7faf7;
+  --surface: #fff;
+  --text: #1d291b;
+  --muted: #485849;
+  --line: #d5e0d5;
+  --primary: #325733;
+  --mint: #e8f0e0;
+  --lime: #dced91;
+  --sky: #deedf4;
+  --photo-ink: #1d291b;
+  --focus: #3c6841;
+  --invalid: #a6251f;
+  --placeholder: #566559;
+  min-height: 100dvh;
+  color: var(--text);
+  background: var(--canvas);
+  font-family: Epilogue, 'Noto Sans Bengali', system-ui, sans-serif;
+  line-height: 1.5;
+}
+
+:global(html.dark) .screen {
+  --canvas: #151e18;
+  --surface: #202d23;
+  --text: #f2f7eb;
+  --muted: #c1d1bb;
+  --line: #495947;
+  --primary: #b4e394;
+  --mint: #35482c;
+  --control-line: #9ab093;
+  --focus: #b4e394;
+  --invalid: #ffaaa0;
+  --placeholder: #b2c5ad;
+}
+
+.screen[lang='bn'] {
+  font-family: 'Noto Sans Bengali', Epilogue, system-ui, sans-serif;
+}
+
+.screen :is(button, a, input, select, textarea):focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.screen ::selection {
+  color: var(--photo-ink);
+  background: var(--lime);
+}
+
+.masthead,
+.layout {
+  width: min(100% - clamp(36px, 7vw, 104px), 1392px);
+  margin-inline: auto;
+}
+
+.masthead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 80px;
+}
+
+.wordmark,
+.mastActions,
+.mastActions a {
+  display: inline-flex;
+  align-items: center;
+}
+
+.wordmark {
+  gap: 10px;
+  min-height: 44px;
+  font-family: Epilogue, system-ui, sans-serif;
+  font-size: clamp(.95rem, 2vw, 1.27rem);
+  font-weight: 770;
+  letter-spacing: -.035em;
+}
+
+.wordmark span {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: #283d2c;
+  color: var(--lime);
+}
+
+.mastActions {
+  gap: clamp(10px, 2.4vw, 28px);
+  font-size: .86rem;
+  font-weight: 650;
+}
+
+.mastActions a {
+  gap: 8px;
+  min-height: 44px;
+  text-underline-offset: 4px;
+}
+
+.mastActions a:hover {
+  text-decoration: underline;
+}
+
+.mastActions .language {
+  padding-inline: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.42fr) minmax(350px, 1fr);
+  align-items: start;
+  gap: clamp(24px, 4vw, 64px);
+  padding-block-end: 40px;
+}
+
+.welcome {
+  color: var(--photo-ink);
+  position: sticky;
+  top: 20px;
+  isolation: isolate;
+  min-height: clamp(560px, 74svh, 800px);
+  overflow: hidden;
+  border-radius: 20px;
+  background: var(--sky);
+}
+
+.screen .fieldscape {
+  inset: 0;
+  z-index: 0;
+  background: var(--sky) url('/account-harvest-cover.webp') center 62% / cover no-repeat;
+}
+
+.welcome::after {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(127deg, #e0edf2 4%, #e0edf2d9 26%, #e0edf27a 46%, transparent 65%);
+  content: '';
+  pointer-events: none;
+}
+
+.welcomeCopy {
+  position: relative;
+  z-index: 2;
+  padding: clamp(31px, 4.6vw, 72px);
+}
+
+.welcomeCopy h1 {
+  margin-block: 0 16px;
+  font-size: clamp(2.7rem, 5.8vw, 5.75rem);
+  font-weight: 700;
+  letter-spacing: -.039em;
+}
+
+.screen[lang='bn'] .welcomeCopy h1 {
+  letter-spacing: normal;
+}
+
+.welcomeCopy p {
+  max-width: 35ch;
+  margin: 0;
+  color: #354d40;
+  font-size: clamp(.95rem, 1.25vw, 1.12rem);
+  font-weight: 530;
+  line-height: 1.62;
+}
+
+.screen .formPane {
+  min-width: 0;
+  margin-block: clamp(12px, 3vw, 40px) 12px;
+  padding: clamp(24px, 3.6vw, 48px);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: none;
+  animation: none;
+}
+
+.modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  margin-block-end: 27px;
+  border-block-end: 1px solid var(--line);
+}
+
+.modes button {
+  min-height: 48px;
+  padding: 6px 0;
+  border-block-end: 3px solid transparent;
+  color: var(--muted);
+  font-size: .9rem;
+  font-weight: 680;
+}
+
+.modes button[aria-pressed='true'] {
+  border-block-end-color: var(--focus);
+  color: var(--text);
+}
+
+.modes button:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--canvas);
+}
+
+.screen .formPane h2 {
+  margin: 0 0 9px;
+  font-size: clamp(1.6rem, 3.2vw, 2.42rem);
+  font-weight: 720;
+  line-height: 1.2;
+  letter-spacing: -.035em;
+  text-wrap: balance;
+}
+
+.screen[lang='bn'] .formPane h2 {
+  letter-spacing: normal;
+  line-height: 1.4;
+}
+
+.description {
+  margin: 0 0 21px;
+  font-size: .92rem;
+  line-height: 1.65;
+}
+
+.screen .fields {
+  display: grid;
+  gap: 15px;
+}
+
+.screen .fields label {
+  display: block;
+  min-width: 0;
+  margin: 0;
+  color: var(--text);
+  font-size: .86rem;
+  font-weight: 640;
+}
+
+.screen .fields :is(input, textarea, select) {
+  display: block;
+  width: 100%;
+  min-height: 46px;
+  margin: 5px 0 0;
+  padding: 10px 12px;
+  border: 1px solid var(--control-line, #758372);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  caret-color: var(--primary);
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.screen .fields :is(input, textarea, select)[aria-invalid='true'] {
+  border-color: var(--invalid);
+}
+
+.screen .fields input::placeholder {
+  color: var(--placeholder);
+  opacity: 1;
+}
+
+.screen .fields input[type='file'] {
+  padding: 6px;
+  font-size: .87rem;
+}
+
+.screen .fields input::file-selector-button {
+  margin-inline-end: 8px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--mint);
+  color: var(--text);
+}
+
+.screen .fields small {
+  display: block;
+  margin-block-start: 4px;
+  color: var(--muted);
+  font-size: .77rem;
+  font-weight: 520;
+  line-height: 1.5;
+}
+
+.screen .fields small:global(.account-field-warning) {
+  color: var(--invalid);
+}
+
+.fields[data-mode='signup'] {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.identity {
+  display: grid;
+  grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
+  grid-column: 1 / -1;
+  gap: 14px;
+  min-width: 0;
+  margin: 8px 0 0;
+  padding: 12px 0 4px;
+  border: 0;
+  border-block-start: 1px solid var(--line);
+}
+
+.identity legend {
+  padding: 0 8px 0 0;
+  color: var(--muted);
+  font-size: .83rem;
+  font-weight: 630;
+}
+
+.wideField,
+.submit {
+  grid-column: 1 / -1;
+}
+
+.screen .formPane :is(.submit, .demo) {
+  min-height: 47px;
+  border-radius: 9px;
+  font-size: .89rem;
+  font-weight: 690;
+  transition: background-color .18s ease;
+}
+
+.screen .formPane :is(.submit, .demo:global(.primary)) {
+  justify-content: space-between;
+  border-color: transparent;
+  background: var(--lime);
+  color: var(--photo-ink);
+  box-shadow: none;
+}
+
+.screen .formPane :is(.submit, .demo:global(.primary)):hover:not(:disabled) {
+  transform: none;
+  background: #d5e987;
+}
+
+.screen .formPane .demo:global(.secondary) {
+  border-color: #a5b69d;
+  background: var(--canvas);
+  color: var(--text);
+}
+
+.screen .formPane .demo:global(.secondary):hover:not(:disabled) {
+  transform: none;
+  background: var(--mint);
+}
+
+.demo {
+  width: 100%;
+  margin-block-start: 18px;
+}
+
+.screen .formPane :global(.notice) {
+  border-color: var(--line);
+  background: var(--canvas);
+  color: var(--text);
+}
+
+.screen .formPane :global(.error) {
+  color: #872820;
+}
+
+@media (max-width: 950px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr) minmax(350px, 1fr);
+    gap: 18px;
+  }
+}
+
+@media (max-width: 760px) {
+  .masthead,
+  .layout {
+    width: calc(100% - 28px);
+  }
+
+  .masthead {
+    min-height: 60px;
+    gap: 9px;
+  }
+
+  .mastActions {
+    gap: 10px;
+    font-size: .76rem;
+  }
+
+  .mastActions a {
+    gap: 5px;
+  }
+
+  .mastActions a:not(.language) svg {
+    display: none;
+  }
+
+  .mastActions .language {
+    padding-inline: 7px;
+  }
+
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 13px;
+  }
+
+  .welcome {
+    position: relative;
+    top: auto;
+    min-height: 142px;
+    border-radius: 15px;
+  }
+
+  .screen .fieldscape {
+    background-position: center 34%;
+  }
+
+  .welcome::after {
+    background: linear-gradient(100deg, #e0edf2 4%, #e0edf2ec 34%, #e0edf280 54%, transparent 74%);
+  }
+
+  .welcomeCopy {
+    padding: 19px 17px;
+  }
+
+  .welcomeCopy h1 {
+    margin-block-end: 6px;
+    font-size: clamp(1.85rem, 7.2vw, 2.55rem);
+  }
+
+  .welcomeCopy p {
+    display: none;
+  }
+
+  .screen .formPane {
+    margin: 0 0 8px;
+    padding: 18px;
+  }
+
+  .modes {
+    margin-block-end: 15px;
+  }
+
+  .screen .fields {
+    gap: 12px;
+  }
+
+  .description {
+    margin-block-end: 15px;
+  }
+}
+
+@media (max-width: 520px) {
+  .fields[data-mode='signup'],
+  .identity {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

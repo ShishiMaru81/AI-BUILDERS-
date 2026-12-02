@@ -1,6 +1,6 @@
 # AgroDoctor multi-crop research screening
 
-For Groq image analysis of leaves and produce, see the [screening setup](../README.md#multi-crop-screening). This document describes the optional local leaf classifiers.
+For Groq image analysis of leaves and produce, see the [AI setup on a new checkout](ai-setup.md). This document describes the optional local leaf classifiers.
 
 Implemented locally on 17 November 2026 after approval of the multi-crop design. This replaces the active three-class tomato-only inference path. Original `ml/artifacts/model.pt`, its card/results and saved case model snapshots are retained. It does not retrain either upstream model or establish field accuracy.
 
@@ -54,14 +54,12 @@ From the project root in a terminal with the selected Python environment:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r apps/api/requirements.txt
-.\.venv\Scripts\python.exe -m pip install -r apps/api/requirements-ml.txt --index-url https://download.pytorch.org/whl/cpu
-.\.venv\Scripts\python.exe -m pip install -r ml/doctor/requirements-export.txt
-.\.venv\Scripts\python.exe scripts/install_doctor_models.py
+.\.venv\Scripts\python.exe scripts/setup_ai.py local
 ```
 
-SafeTensor sources are downloaded from the exact fixed revisions; the generated model.pt/model.json/SOURCE_README.md bundles live in `ml/artifacts/multicrop/{plantvillage,rice}`. Large binaries stay ignored by Git. Optional `--models rice` installs one bundle. `--output` and runtime `MULTICROP_MODEL_DIR` can point to another directory. API inference only needs torch/torchvision; conversion packages are not runtime requirements.
+SafeTensor sources are downloaded from the exact fixed revisions. The generated model.pt/model.json/SOURCE_README.md bundles live in `ml/artifacts/multicrop/{plantvillage,rice}` by default. Large binaries stay ignored by Git. `MULTICROP_MODEL_DIR` can point to another directory for setup and runtime. API inference needs torch and torchvision. Conversion packages are only required to build the bundles.
 
-Local Compose mounts `ml/artifacts` at `/models` and sets `MULTICROP_MODEL_DIR=/models/multicrop`. Run the installer before local Compose. The hosted Dockerfile builds both bundles in a separate conversion stage and copies them into its runtime image. This updated hosted image has not been deployed or resource-tested on a free cloud tier.
+Compose and the hosted Dockerfile build both bundles in a separate conversion stage and copy them into the runtime image. Set a private `GROQ_API_KEY` for cloud screening or run the standard leaf flow with the bundled models.
 
 ## Failure and privacy behavior
 

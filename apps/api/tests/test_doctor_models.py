@@ -17,6 +17,27 @@ def test_catalog_exposes_disease_enabled_crops_and_excludes_healthy_only(tmp_pat
     assert all(c['name_bn'] and c['model_id'] for c in crops.values())
 
 
+def test_source_metadata_without_model_binary_reports_an_absent_bundle(tmp_path):
+    from app.doctor_models import DoctorRegistry
+
+    bundle = tmp_path / 'plantvillage'
+    bundle.mkdir()
+    (bundle / 'model.json').write_text('{}', encoding='utf-8')
+    cards = {card['model_id']: card for card in DoctorRegistry(tmp_path).local_model_cards()}
+    assert cards['plantvillage']['artifact_status'] == 'absent'
+    assert cards['plantvillage']['available'] is False
+
+
+def test_relative_model_directory_is_resolved_from_api_path(monkeypatch, tmp_path):
+    from app import doctor_models
+
+    checkout = tmp_path / 'checkout'
+    monkeypatch.setattr(doctor_models, '__file__', str(checkout / 'apps/api/app/doctor_models.py'))
+    monkeypatch.setenv('MULTICROP_MODEL_DIR', '../../ml/artifacts/multicrop')
+    monkeypatch.chdir(tmp_path)
+    assert doctor_models.DoctorRegistry().root == checkout / 'ml/artifacts/multicrop'
+
+
 def test_unknown_crop_is_rejected_before_model_loading(tmp_path):
     from app.doctor_models import DoctorRegistry
     with pytest.raises(ValueError, match='Unsupported crop'):

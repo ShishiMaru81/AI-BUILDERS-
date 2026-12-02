@@ -4,9 +4,9 @@ This checkout runs as **agrosphere-congress**, preserving the older **agrosphere
 
 Start from this checkout: `docker compose up -d --build`. Open http://127.0.0.1:3100. API reference: http://127.0.0.1:8100/docs. PostgreSQL is bound to 127.0.0.1:55432. All bindings are loopback only.
 
-The Dockerfiles exclude host node_modules, build output, SQLite databases, private local storage and env files from build contexts. The Linux API installs the pinned CPU PyTorch build from its official index, mounts approved model artifacts read-only, applies Alembic migrations and runs as a non-root user. Next.js is packaged with its standalone server and static assets, also running as a non-root user.
+The Dockerfiles exclude host node_modules, build output, SQLite databases, private local storage and env files from build contexts. The Linux API installs pinned CPU PyTorch and builds the AgroDoctor leaf models from pinned public weights on the first image build. This requires internet access. The API applies Alembic migrations and runs as a non-root user. Next.js is packaged with its standalone server and static assets, also running as a non-root user. [AI setup](ai-setup.md)
 
-Verification on this PC:
+Earlier Docker verification on this PC:
 
 - Fresh PostgreSQL initialization and Alembic upgrade succeed; `docker compose exec -T api python -m alembic check` finds no drift.
 - Ten backend integration tests pass inside Linux against a dedicated `agrosphere_test` PostgreSQL database. The test suite accepts TEST_DATABASE_URL; it never drops the application database.

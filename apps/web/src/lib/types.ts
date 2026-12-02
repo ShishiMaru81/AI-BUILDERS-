@@ -30,6 +30,7 @@ export type User = {
   phone?: string|null;
   age?: number|null;
   gender?: 'male'|'female'|null;
+  has_signup_photo?: boolean;
   is_active?: boolean;
   preferences: Preferences;
 };

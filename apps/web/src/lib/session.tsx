@@ -1,7 +1,8 @@
 'use client';
 import {createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, useRef} from 'react';
 import {QueryClient, QueryClientProvider, useQuery, useQueryClient} from '@tanstack/react-query';
-import {request, ApiError, clearSessionToken, getSessionToken, setSessionToken} from '@/lib/api';
+import {API, request, ApiError, clearSessionToken, getSessionToken, setSessionToken} from '@/lib/api';
+import {readBrowserDark, setBrowserDark, subscribeBrowserTheme} from '@/lib/theme';
 import type {Plot, Preferences, User} from '@/lib/types';
 
 export type SessionState = 'checking' | 'authenticated' | 'anonymous' | 'service_error';
@@ -9,6 +10,7 @@ export type SessionState = 'checking' | 'authenticated' | 'anonymous' | 'service
 type SessionContextValue = {
   state: SessionState;
   user: User | null;
+  signupPhotoUrl: string | undefined;
   serviceError: string;
   selectedPlotId: string;
   setSelectedPlotId: (id: string) => void;
@@ -51,18 +53,16 @@ export function SessionProvider({
   const token = useSyncExternalStore(subscribeToken, readTokenSnapshot, () => '');
   const [state, setState] = useState<SessionState>(token ? 'checking' : 'anonymous');
   const [user, setUser] = useState<User | null>(null);
+  const [photoSession, setPhotoSession] = useState('');
+  const [signupPhoto, setSignupPhoto] = useState<{token: string; url: string}>();
   const [serviceError, setServiceError] = useState('');
   const [selectedPlotId, setSelectedPlotIdState] = useState('');
-  const [dark, setDark] = useState(false);
+  const browserDark = useSyncExternalStore(subscribeBrowserTheme, readBrowserDark, () => null);
+  const dark = browserDark ?? (user?.preferences?.theme === 'dark');
   const validatedToken = useRef('');
   const refreshEpoch = useRef(0);
 
   const applyPreferences = useCallback((prefs: Preferences) => {
-    setDark(prefs.theme === 'dark');
-    if (typeof document !== 'undefined') {
-      document.documentElement.classList.toggle('dark', prefs.theme === 'dark');
-      document.documentElement.lang = prefs.language === 'bn' ? 'bn' : 'en';
-    }
     if (prefs.selected_plot_id) {
       setSelectedPlotIdState(prefs.selected_plot_id);
       try {
@@ -73,11 +73,17 @@ export function SessionProvider({
     }
   }, []);
 
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', readBrowserDark() ?? dark);
+  }, [dark]);
+
   const clearLocalSession = useCallback(() => {
     refreshEpoch.current += 1;
     validatedToken.current = '';
     clearSessionToken();
     setUser(null);
+    setPhotoSession('');
+    setSignupPhoto(undefined);
     setSelectedPlotIdState('');
     try {
       localStorage.removeItem(PLOT_KEY);
@@ -103,6 +109,7 @@ export function SessionProvider({
       const me = await request<User>('/me');
       if (epoch !== refreshEpoch.current || getSessionToken() !== current) return;
       setUser(me);
+      setPhotoSession(me.has_signup_photo && me.role !== 'admin' ? current : '');
       applyPreferences(me.preferences);
       setState('authenticated');
     } catch (error) {
@@ -120,6 +127,34 @@ export function SessionProvider({
     // FE-01: validate token via /me whenever local session token presence changes.
     void refreshSession();
   }, [token, refreshSession]);
+
+  const activePhotoSession = photoSession === token ? token : '';
+  useEffect(() => {
+    if (!activePhotoSession) return;
+    const controller = new AbortController();
+    let url: string | undefined;
+    async function loadPhoto() {
+      const image = await fetch(API + '/me/signup-photo', {
+        headers: {Authorization: 'Bearer ' + activePhotoSession},
+        signal: controller.signal,
+        cache: 'no-store',
+      });
+      if (!image.ok || image.headers.get('content-type') !== 'image/jpeg') return;
+      const photo = await image.blob();
+      if (controller.signal.aborted || getSessionToken() !== activePhotoSession) return;
+      url = URL.createObjectURL(photo);
+      setSignupPhoto({token: activePhotoSession, url});
+    }
+    void loadPhoto().catch(() => undefined);
+    return () => {
+      controller.abort();
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [activePhotoSession]);
+
+  const signupPhotoUrl = state === 'authenticated' && signupPhoto?.token === activePhotoSession
+    ? signupPhoto.url
+    : undefined;
 
   const plotsQuery = useQuery({
     queryKey: ['plots'],
@@ -219,6 +254,7 @@ export function SessionProvider({
     () => ({
       state,
       user,
+      signupPhotoUrl,
       serviceError,
       selectedPlotId: plot?.id || selectedPlotId,
       setSelectedPlotId,
@@ -230,12 +266,13 @@ export function SessionProvider({
       signOut,
       beginDemo,
       dark,
-      setDarkLocal: setDark,
+      setDarkLocal: setBrowserDark,
       applyPreferences,
     }),
     [
       state,
       user,
+      signupPhotoUrl,
       serviceError,
       plot,
       selectedPlotId,

@@ -6,7 +6,7 @@ test.setTimeout(60000);
 test('search an area, save it with consent and retain its forecast location after reload',async({page,request})=>{
  await page.goto('/en');
  await page.getByRole('button',{name:'Explore a demo farm'}).click();
- await expect(page.getByRole('heading',{name:'Your farm, in perspective.'})).toBeVisible({timeout:15000});
+ await expect(page.getByRole('heading',{name:'My farm',exact:true})).toBeVisible({timeout:15000});
  const token=await page.evaluate(()=>localStorage.getItem('agrosphere-token'));
  const headers={Authorization:`Bearer ${token}`};
  await page.route('**/locations/search?*',route=>route.fulfill({json:{results:[{id:'1',name:'Sylhet',label:'Sylhet, Sylhet Division, Bangladesh',district:'Sylhet',country:'Bangladesh',latitude:24.8949,longitude:91.8687}],source_name:'TEST FIXTURE · Open-Meteo response contract'}}));
@@ -17,7 +17,8 @@ test('search an area, save it with consent and retain its forecast location afte
   await route.fulfill({json:{hourly:Array.from({length:72},(_,i)=>({time:new Date(Date.now()+i*3600000).toISOString(),rain_mm:1})),total_mm:48,horizon_hours:48,threshold_mm:75,level:'monitor',reasons:[],disclaimer:'Test fixture, not a forecast',location:{lat:farm.latitude??24.0023,lon:farm.longitude??90.4264},meta:{mode:live?'LIVE':'DEMO',source_name:'TEST FIXTURE',is_simulated:!live,retrieved_at:new Date().toISOString()}}});
  });
  try{
-  await page.getByRole('link',{name:'FloodCrop AI',exact:false}).first().click();
+  await page.getByRole('link',{name:'Rain',exact:true}).click();
+  await page.getByRole('button',{name:'Set farm location',exact:true}).click();
   await page.getByRole('textbox',{name:'Search any area'}).fill('Sylhet');
   await page.getByRole('button',{name:'Search',exact:true}).click();
   await page.getByRole('button',{name:'Sylhet, Sylhet Division, Bangladesh',exact:false}).click();
@@ -32,6 +33,7 @@ test('search an area, save it with consent and retain its forecast location afte
   const saved=(await (await request.get(api+'/farms',{headers})).json())[0];
   expect(saved.latitude).toBe(24.8949);expect(saved.longitude).toBe(91.8687);
   await page.reload();
+  await page.getByRole('button',{name:'Change farm location',exact:true}).click();
   await expect(page.getByLabel('Latitude',{exact:true})).toHaveValue('24.8949');
   await expect(page.getByLabel('Weather data mode')).toHaveValue('LIVE');
   // A map click must change the draft coordinate, rather than only panning a static map.
@@ -45,11 +47,12 @@ test('search an area, save it with consent and retain its forecast location afte
 test('manual coordinates remain available when area search is offline on mobile',async({page,request})=>{
  await page.setViewportSize({width:360,height:800});await page.goto('/en');
  await page.getByRole('button',{name:'Explore a demo farm'}).click();
- await expect(page.getByRole('heading',{name:'Your farm, in perspective.'})).toBeVisible({timeout:15000});
+ await expect(page.getByRole('heading',{name:'My farm',exact:true})).toBeVisible({timeout:15000});
  const token=await page.evaluate(()=>localStorage.getItem('agrosphere-token'));
  try{
   await page.route('**/locations/search?*',route=>route.fulfill({status:503,json:{message:'Area search is unavailable. Select a map point or enter coordinates instead.'}}));
   await page.goto('/en/floodcrop');
+  await page.getByRole('button',{name:'Set farm location',exact:true}).click();
   await page.getByRole('textbox',{name:'Search any area'}).fill('Village');
   await page.getByRole('button',{name:'Search',exact:true}).click();
   await expect(page.getByRole('alert').filter({hasText:'Area search is unavailable'})).toBeVisible();

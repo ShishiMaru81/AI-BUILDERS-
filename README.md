@@ -48,6 +48,7 @@ cd AI-BUILDERS-
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r apps/api/requirements.txt
+.\.venv\Scripts\python.exe scripts/setup_ai.py local
 cd apps/api
 ..\..\.venv\Scripts\python.exe -m alembic upgrade head
 ..\..\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
@@ -64,17 +65,21 @@ npm run dev
 
 Open the English or Bangla workspace and select **Explore a demo farm**. The API health endpoint confirms that the server is running. The readiness endpoint also checks the database, media storage and installed model bundles. [English workspace](http://127.0.0.1:3000/en) · [Bangla workspace](http://127.0.0.1:3000/bn) · [API reference](http://127.0.0.1:8000/docs) · [API health](http://127.0.0.1:8000/api/v1/health)
 
-### Configure optional services
+### AI on a fresh clone
+
+The setup command installs the pinned CPU model bundles. Choose Tomato or Potato and upload a leaf photo to screen it without an API key. Farmer Chat also includes curated farm guidance. Enable Groq on the backend for cloud produce screening, automatic crop mode and generated chat answers. Run `python scripts/setup_ai.py check` for a readiness report. [AI setup on Windows, macOS, Linux and Docker](docs/ai-setup.md)
+
+### Configure accounts and services
 
 | Setting | When you need it |
 | --- | --- |
-| `SIGNUP_DATA_KEY` | Password sign-up with encrypted identity details and photos. Generate a Fernet key once with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` in the API environment. Keep it stable and private. |
+| `SIGNUP_DATA_KEY` | New account signup with encrypted identity details and profile photos. Generate a Fernet key once with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` in the API environment. Keep it stable and private. |
 | `GROQ_API_KEY` | Hosted vision screening and generated Farmer Chat answers. Keep it in the backend environment. The bundled guidance still works when the API is reachable and Groq is unavailable. |
 | `DATABASE_URL` | Use your own PostgreSQL database or a separate SQLite database. Run Alembic against the selected database before starting the API. |
 | `CORS_ORIGINS` | Allow the exact web origin when changing host names or ports. Use comma-separated origins. |
 | `NEXT_PUBLIC_API_URL` | Set the web environment to the backend address ending in `/api/v1` before starting or building Next.js. |
 
-Mail and SMS provider setup is separate from the password and demo flows. All credentials belong in private environment settings. [Backend environment template](.env.example) · [Email configuration](docs/email-setup.md)
+Choose **Create account** to sign up with an email address or Bangladesh mobile number and a password. The browser takes you straight to your workspace. Users sign in with the same contact and password, and visitors can explore the demo when enabled. [Backend environment template](.env.example) · [Optional email verification API](docs/email-setup.md) · [Optional SMS verification API](docs/sms-setup.md)
 
 ### Provision an administrator
 
@@ -112,7 +117,7 @@ Compose starts PostgreSQL, the FastAPI service, Next.js and the marketplace life
 ## Hosting
 
 - **Vercel preview.** Import `apps/web` with the Next.js preset and set `NEXT_PUBLIC_DEPLOYMENT_TIER=frontend_preview` for a website preview while the API is unavailable.
-- **Vercel app with API.** Import `apps/api` as a separate FastAPI project, connect PostgreSQL, set `HOSTING_TIER=vercel_demo` and `DATA_MODE=DEMO`, and allow the frontend's exact origin in `CORS_ORIGINS`. On the web project set `NEXT_PUBLIC_DEPLOYMENT_TIER=vercel_demo` and `NEXT_PUBLIC_API_URL` to the public API address ending in `/api/v1`. The hosted build uses temporary photo storage and relies on Groq for hosted inference. Enable hosted password signup through `ENABLE_HOSTED_ACCOUNTS=1` and a persistent private `SIGNUP_DATA_KEY` when that flow is needed.
+- **Vercel app with API.** Import `apps/api` as a separate FastAPI project, connect PostgreSQL, set `HOSTING_TIER=vercel_demo` and `DATA_MODE=DEMO`, and allow the frontend's exact origin in `CORS_ORIGINS`. On the web project set `NEXT_PUBLIC_DEPLOYMENT_TIER=vercel_demo` and `NEXT_PUBLIC_API_URL` to the public API address ending in `/api/v1`. The hosted build uses temporary storage for screening uploads and relies on Groq for hosted inference. Enable hosted accounts with `ENABLE_HOSTED_ACCOUNTS=1` and a stable, private `SIGNUP_DATA_KEY` on the API.
 - **Netlify.** The root `netlify.toml` configures the frontend. Use a separate public HTTPS API and database for accounts and farm tools. [Netlify backend setup](docs/netlify-deployment.md)
 
 ## Repository and verification

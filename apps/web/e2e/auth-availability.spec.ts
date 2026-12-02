@@ -1,36 +1,93 @@
 import {test, expect} from '@playwright/test';
 
-test('customer signs up and returns with an email and password', async ({page}) => {
-  const email = `customer-${crypto.randomUUID()}@example.test`;
+const accountOptions = {
+  demo: true, signup: true, password_login: true,
+  channels: {email: false, sms: false}, default_channel: 'phone',
+};
+
+test('signup shows field warnings and creates a customer session without a code', async ({page}) => {
+  const email = `customer-${crypto.randomUUID()}@example.com`;
   const password = 'Test-customer-9842';
+  const customer = {id: 'browser-customer', email, role: 'customer', name: 'Test Customer'};
+  let signupCount = 0;
   const otpRequests: string[] = [];
-  page.on('request', req => { if (req.url().includes('/auth/otp/')) otpRequests.push(req.url()); });
+  page.on('request', request => {
+    if (new URL(request.url()).pathname.includes('/auth/otp/')) otpRequests.push(request.url());
+  });
+  await page.route('**/api/v1/auth/options', route => route.fulfill({json: accountOptions}));
+  await page.route('**/api/v1/auth/signup', route => {
+    signupCount += 1;
+    expect(route.request().method()).toBe('POST');
+    const data = route.request().postDataJSON();
+    expect(data).toEqual({contact: email, profile: expect.objectContaining({
+      name: 'Test Customer', age: 29, role: 'customer', address: 'Sample address',
+      password, confirm_password: password, photo_base64: expect.stringMatching(/^[A-Za-z0-9+/]+={0,2}$/),
+    })});
+    expect(data.profile).not.toHaveProperty('present_address');
+    expect(data.profile).not.toHaveProperty('ward_number');
+    return route.fulfill({json: {token: 'test-signup-session', user: customer}});
+  });
+  await page.route('**/api/v1/auth/password', route => {
+    expect(route.request().postDataJSON()).toEqual({contact: email, password});
+    return route.fulfill({json: {token: 'test-password-session', user: customer}});
+  });
+  await page.route('**/api/v1/me', route => route.fulfill({json: {...customer, preferences: {}}}));
+  await page.route('**/api/v1/plots', route => route.fulfill({json: []}));
   await page.goto('/en/marketplace/auth');
+  const accountForm = page.locator('.account-form');
   await page.getByRole('button', {name: 'Sign up', exact: true}).click();
+  const create = page.getByRole('button', {name: 'Create account'});
+  await expect(page.getByRole('button', {name: 'Send verification code'})).toHaveCount(0);
+  await create.click();
+  await expect(accountForm.getByRole('alert')).toContainText('Check the highlighted fields');
+  await expect(page.getByLabel('Full name')).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByLabel('Full name')).toHaveCSS('border-top-color', 'rgb(166, 37, 31)');
+  await expect(page.locator('textarea[name=address]')).toHaveAttribute('aria-invalid', 'true');
+  expect(signupCount).toBe(0);
   await page.getByLabel('Full name').fill('Test Customer');
-  await page.getByLabel('Age in years').fill('29');
+  await page.getByLabel('Age in years').fill('২৯');
   await page.getByLabel('Account type').selectOption('customer');
   await page.getByLabel('Bangladesh national ID number').fill('0123456789012');
   await page.getByLabel('Gender').selectOption('female');
-  await page.getByLabel('Permanent address').fill('Sample permanent address');
-  await page.getByLabel('Present address').fill('Sample present address');
-  await page.getByLabel('Ward number').fill('5');
+  await expect(page.getByLabel('Present address')).toHaveCount(0);
+  await expect(page.getByLabel('Ward number')).toHaveCount(0);
+  await page.locator('textarea[name=address]').fill('Sample address');
   await page.getByLabel('Passport-size photo').setInputFiles('public/crops/tomato.jpg');
   await page.getByLabel('Set password').fill(password);
-  await page.getByLabel('Confirm password').fill(password);
+  await page.getByLabel('Confirm password').fill('mismatched typed password');
+  await expect(page.getByLabel('Account contact').getByRole('option')).toHaveCount(2);
   await page.getByLabel('Account contact').selectOption('email');
   await page.getByLabel('Email address').fill(email);
-  await page.getByRole('button', {name: 'Create account'}).click();
-  await expect(page.getByRole('link', {name: 'Buy produce', exact: true})).toBeVisible();
+  await create.click();
+  await expect(page.getByLabel('Confirm password')).toHaveAttribute('aria-invalid', 'true');
+  expect(signupCount).toBe(0);
+  await page.getByLabel('Confirm password').fill(password);
+  await create.click();
+  await expect(page).toHaveURL(/\/en\/marketplace$/);
+  expect(signupCount).toBe(1);
+  expect(otpRequests).toEqual([]);
+  expect(await page.evaluate(() => localStorage.getItem('agrosphere-token'))).toBe('test-signup-session');
   await page.evaluate(() => localStorage.removeItem('agrosphere-token'));
   await page.goto('/en');
   await page.getByLabel('Account contact').selectOption('email');
   await page.getByLabel('Email address').fill(email);
   await page.getByLabel('Password', {exact: true}).fill(password);
   await page.locator('form').getByRole('button', {name: 'Sign in', exact: true}).click();
-  await expect(page.getByRole('link', {name: 'Buy produce', exact: true})).toBeVisible();
-  await expect(page.getByRole('link', {name: 'Sell produce', exact: true})).toHaveCount(0);
-  expect(otpRequests).toEqual([]);
+  await expect(page).toHaveURL(/\/en\/marketplace$/);
+  expect(await page.evaluate(() => localStorage.getItem('agrosphere-token'))).toBe('test-password-session');
+});
+
+test('disabled signup keeps sign-in and the demo available', async ({page}) => {
+  await page.route('**/api/v1/auth/options', route => route.fulfill({json: {
+    ...accountOptions, signup: false,
+  }}));
+  await page.goto('/en');
+  await page.getByRole('button', {name: 'Sign up', exact: true}).click();
+  await expect(page.getByRole('status')).toContainText('Signup is unavailable');
+  await expect(page.getByLabel('Full name')).toHaveCount(0);
+  await expect(page.getByRole('button', {name: 'Explore a demo farm'})).toBeEnabled();
+  await page.getByRole('button', {name: 'Sign in', exact: true}).click();
+  await expect(page.getByLabel('Password', {exact: true})).toBeVisible();
 });
 
 for (const {locale, viewport, demo, signOut, signUp} of [
@@ -42,7 +99,7 @@ for (const {locale, viewport, demo, signOut, signUp} of [
     await page.goto(`/${locale}`);
     await page.getByRole('button', {name:demo, exact:true}).click();
     await expect(page).toHaveURL(new RegExp(`/${locale}/dashboard$`));
-    const button = page.locator('.topbar').getByRole('button', {name:signOut, exact:true});
+    const button = page.locator('.farm-top').getByRole('button', {name:signOut, exact:true});
     await expect(button).toBeInViewport({ratio:1, timeout:8000});
     const [logout] = await Promise.all([
       page.waitForResponse(response => response.url().endsWith('/auth/logout') && response.request().method() === 'POST'),

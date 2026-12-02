@@ -23,6 +23,7 @@ async function openWorkspace(page: Page, locale = 'en', plots = [plot]) {
   await page.route('**/api/v1/**', route => {
     const path = new URL(route.request().url()).pathname.replace('/api/v1', '');
     if (path.startsWith('/farmer-chat/')) return route.fallback();
+    if (path.startsWith('/farm-tools/plots/')) return route.fulfill({json:{reminders:[],alerts:[],today:'2026-12-02'}});
     const preferences = {theme: 'light', language: locale, retraining_consent: false, selected_plot_id: plot.id};
     if (path === '/me' && route.request().method() === 'PATCH') return route.fulfill({json: {...preferences, ...route.request().postDataJSON()}});
     const values: Record<string, unknown> = {
@@ -154,6 +155,7 @@ test('switching plots clears the previous case and ignores its late reply', asyn
     await route.fulfill({json: {conversation_id: 'west-chat', messages: [{id: 'west', role: 'assistant', text: 'West field has a separate record.'}]}});
   });
   await openWorkspace(page, 'en', [plot, second]);
+  await page.goto('/en/dashboard');
   await expect(page.getByLabel('Select plot')).toHaveValue(plot.id);
   await page.evaluate(() => window.dispatchEvent(new CustomEvent('agrosphere:open-farmer-chat', {detail: {caseId: 'east-case', plotId: 'field-one'}})));
   const chat = page.getByRole('dialog', {name: 'Farmer chat'});

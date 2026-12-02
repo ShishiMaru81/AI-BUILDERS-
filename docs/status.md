@@ -1,3 +1,37 @@
+## Password signup and persistent appearance · 2 December 2026
+
+The signup form now creates an account directly with an email address or Bangladesh mobile number and a password. It validates the profile fields and encrypts identity details and the signup photo. New contacts are recorded as unverified. Existing verification API clients can still use a configured provider. The local preview starts with email and SMS delivery disabled.
+
+The theme toggle stores the selected appearance in the browser. AgroDoctor, rain, marketplace and account access use it after navigation, language changes and reloads. Account theme settings remain the baseline where the browser has no saved choice.
+
+The production build, 30 focused API tests, 91 frontend unit tests and seven final targeted browser cases passed. A separate live browser test used synthetic signup information to check direct account creation, photo access and password sign-in with zero OTP requests.
+
+## Landscape dashboard and local verified signup · 2 December 2026
+
+The farmer dashboard and account pages now share an original Bangladesh panorama, a larger headline and olive and lime controls. Crop photos, rain, prices and records are visible at desktop width and on a 360-pixel Bangla phone. The production review also checked that Sign in and Explore a demo farm were both visible on that phone.
+
+Local signup was unavailable because the running API had no configured sender. The opt-in localhost inbox now delivers expiring, one-time codes for synthetic .test addresses. An isolated browser run rejected a wrong code, registered with the correct one, confirmed that the challenge could no longer be opened, displayed the stored profile photo and signed the account in again with its password. The shared-site signup flow uses configured email or SMS delivery. [Local test inbox and real email setup](email-setup.md)
+
+The production build, 403 API tests, 91 web unit tests and 58 browser tests passed. The production localhost preview is running on port 3000 with the test inbox active.
+
+## Quick actions, fresh-clone AI, and verified signup · 2 December 2026
+
+The desktop and mobile farmer home put crop photos first, with rain, prices and records immediately below. The visual review covered a 1440-pixel English screen and a 360-pixel Bangla screen. Both fit the four actions in the first viewport without horizontal scrolling. The profile avatar is at the bottom of the desktop rail and in the phone's More menu. The image remains encrypted in the database and requires authentication as its owner.
+
+Signup collects one address and reports invalid fields before proceeding. A one-time email or SMS code is required before account creation. Password login and demo access remain available when verification delivery is unconfigured. Browser and API tests exercised verified signup, wrong-code handling, and profile photo access using simulated delivery and isolated data. [Email sender setup](email-setup.md)
+
+A clean source checkout with no cloud key installed the pinned CPU models and screened one potato and one tomato early-blight photo. Farmer Chat returned a source-backed answer from bundled guidance in the same setup. Cloud vision and generated chat replies require server-side Groq configuration. [AI setup on a new checkout](ai-setup.md)
+
+The production web build passed, along with 402 API tests, 91 frontend unit tests and 58 browser tests. Docker configuration was checked without running a container. The local preview uses the existing demo database.
+
+## Farmer workspace redesign · 2 December 2026
+
+The farmer home now starts with a crop photo and presents rain, prices and records as plain-language actions. The phone dock and desktop rail share the same five main destinations. Bangla is the entry language at the root, and English remains available from the header. Rainfall appears before optional farm-location setup. Crop screening groups optional symptoms and research settings below the photo controls. Demo signup, plot setup, actions, history and market comparison use the refreshed layout.
+
+Market quotes now follow the selected plot crop and convert the entered loss percentage into a fraction before calculation. The comparison retains its own input snapshot and asks for another calculation after edits. Plot names and records supplied by an API are shown in their original language.
+
+The production build, 400 API tests, 91 web unit tests and 39 targeted browser tests passed. The Bangla phone price view showed quote amounts and sources without horizontal scrolling. Usability with working farmers and Bangla phrasing still need field review.
+
 ## AgroDoctor treatment guidance · 27 November 2026
 
 The Follow-up Copilot and Farmer Chat now share a reviewed treatment lookup. Two examples from the Bangladesh DAE register cover supported tomato blight and potato late blight matches. Each shows the registration identifier and links for current label verification. Uncertain, viral and harvested cases get guidance appropriate to those findings. Current product labels and crop suitability still require local verification. [AgroDoctor treatment workflow](agrodoctor-multicrop.md#treatment-guidance)

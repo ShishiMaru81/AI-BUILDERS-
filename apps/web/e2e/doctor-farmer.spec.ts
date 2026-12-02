@@ -46,6 +46,7 @@ test('reported answers, Bangla referral and follow-up survive an unsuccessful pr
   await page.goto('/en/agrodoctor');
   await expect(page.getByLabel('Screening plot',{exact:true})).toHaveValue(session.plot_id);
   await page.getByLabel('Screening crop',{exact:true}).selectOption('potato');
+  await page.getByText('Add symptoms or a note (optional)',{exact:true}).click();
   await page.getByRole('radio',{name:'Fruit, vegetable or tuber'}).check();
   await page.getByRole('radio',{name:'In storage'}).check();
   await page.getByRole('radio',{name:'Many items'}).check();

@@ -1,4 +1,5 @@
 """SMTP delivery and persistent, single-use email verification challenges."""
+from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 import hashlib
@@ -91,14 +92,18 @@ def digest(challenge_id: str, contact: str, purpose: str, code: str) -> str:
     return hmac.new(key, payload, hashlib.sha256).hexdigest()
 
 
-def start_email(db: Session, contact: str, purpose: str) -> str:
-    if not smtp_ready():
+def start_email(
+    db: Session, contact: str, purpose: str,
+    local_delivery: Callable[[str, str, datetime], None] | None = None,
+) -> str:
+    if local_delivery is None and not smtp_ready():
         raise HTTPException(503, 'Email verification is not configured on this server')
-    challenge_id = 'EM' + secrets.token_hex(16)
+    challenge_id = ('EM' if local_delivery is None else 'DM') + secrets.token_hex(16)
     code = f'{secrets.randbelow(1_000_000):06d}'
-    expires_at = (clock() + timedelta(minutes=10)).isoformat()
+    expires_at = clock() + timedelta(minutes=10)
     # Do not invalidate earlier codes if submission to the mail server fails.
-    send_code(contact, code)
+    if local_delivery is None:
+        send_code(contact, code)
     try:
         db.execute(update(EmailVerification).where(
             EmailVerification.contact == contact, EmailVerification.purpose == purpose,
@@ -108,11 +113,13 @@ def start_email(db: Session, contact: str, purpose: str) -> str:
             EmailVerification.expires_at < (clock() - timedelta(days=1)).isoformat()))
         db.add(EmailVerification(id=challenge_id, contact=contact, purpose=purpose,
                                  code_digest=digest(challenge_id, contact, purpose, code),
-                                 expires_at=expires_at, attempts=0, consumed=False))
+                                 expires_at=expires_at.isoformat(), attempts=0, consumed=False))
         db.commit()
     except SQLAlchemyError:
         db.rollback()
         raise HTTPException(503, 'Could not save the verification request. Please request a new code.') from None
+    if local_delivery is not None:
+        local_delivery(challenge_id, code, expires_at)
     return challenge_id
 
 

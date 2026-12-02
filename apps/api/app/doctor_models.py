@@ -105,11 +105,20 @@ def image_quality(image: Image.Image) -> list[str]:
     return flags
 
 
+def _configured_path(value: str) -> Path:
+    path = Path(value)
+    if path.is_absolute():
+        return path
+    return (Path(__file__).resolve().parents[1] / path).resolve()
+
+
 class DoctorRegistry:
     def __init__(self, root: Path | str | None = None):
-        configured = root or os.getenv('MULTICROP_MODEL_DIR')
-        if configured:
-            self.root = Path(configured)
+        configured = os.getenv('MULTICROP_MODEL_DIR', '').strip()
+        if root is not None:
+            self.root = Path(root)
+        elif configured:
+            self.root = _configured_path(configured)
         else:
             # Source checkout and /app/app container layouts have different depths.
             repo = next((p for p in Path(__file__).resolve().parents if (p/'ml/artifacts').is_dir()), None)
@@ -123,7 +132,7 @@ class DoctorRegistry:
             return None
         model_id = 'agrodoctor-research-produce' if produce else RESEARCH_MODEL_ID
         labels = RESEARCH_PRODUCE_LABELS if produce else RESEARCH_LABELS
-        folder = Path(configured)
+        folder = _configured_path(configured)
         binary = folder / 'model.ts'
         card = dict(model_id=model_id, version=model_id, available=False,
                     artifact_status='broken_artifact', labels=[], field_validated=False, metrics=None,
@@ -203,7 +212,8 @@ class DoctorRegistry:
             revision=spec['revision'], model_id=model_id, threshold=spec['threshold'],
             limitations=[NOTICE, 'Publisher metrics are external reports, not AgroSphere field validation.'],
             artifact_status='absent', artifact_error=None)
-        if not card_path.is_file() and not binary.is_file():
+        # Git includes source metadata but omits the large, generated binaries.
+        if not binary.is_file():
             return {'card':base}
         try:
             raw = card_path.read_bytes()
@@ -257,6 +267,10 @@ class DoctorRegistry:
         card['supported_crop_ids'] = [c['id'] for c in CROPS.values() if c['model_id']==card['model_id']]
         return card
 
+    def local_model_cards(self) -> list[dict]:
+        """Check the installed local bundles even when cloud vision is configured."""
+        return [self._bundle(model_id)['card'] for model_id in CATALOG['models']]
+
     def capabilities(self) -> dict:
         extra = {}
         for part in ('leaf', 'produce'):
@@ -269,7 +283,7 @@ class DoctorRegistry:
                       'has_healthy_class': False, 'limitations': card['limitations']} for crop in CROPS.values()]
             return {'provider': 'groq', 'crops': crops, 'models': [card],
                     'limitations': card['limitations'], 'automatic_crop_detection': True, **extra}
-        cards = {mid:self._bundle(mid)['card'] for mid in CATALOG['models']}
+        cards = {card['model_id']: card for card in self.local_model_cards()}
         crops = []
         for crop in CROPS.values():
             card = cards[crop['model_id']]

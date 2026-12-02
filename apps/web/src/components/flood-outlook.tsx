@@ -29,6 +29,7 @@ export function FloodOutlook({plot, farm, busy, perform, locale}: {
   const [source,setSource]=useState<Mode>();
   const hasLocation=Boolean(farm.location_consent && farm.latitude!=null && farm.longitude!=null);
   const mode:Mode=hasLocation?(source??'LIVE'):'DEMO';
+  const [editingLocation,setEditingLocation]=useState(false);
   const forecast=useQuery({
     queryKey:['weather',plot.id,farm.id,farm.latitude,farm.longitude,horizon,mode,plot.low_lying],
     queryFn:({signal})=>request<Weather>(`/flood/plots/${plot.id}/outlook?horizon_hours=${horizon}&mode=${mode}`,{signal}),
@@ -58,34 +59,22 @@ export function FloodOutlook({plot, farm, busy, perform, locale}: {
         </select>
       </label>
     </div>
-    <div className="flood-grid">
-      <section className="panel">
-        <div className="section-heading"><div><span className="eyebrow">{t('PLOT CONTEXT','জমির অবস্থান')}</span>
-          <h2>{farm.location_name||farm.district||farm.name}</h2></div><MapPin size={22}/></div>
-        {!hasLocation&&<p>{t('Save the farm location below to enable a live forecast.','হালনাগাদ পূর্বাভাস পেতে নিচে খামারের অবস্থান সংরক্ষণ করুন।')}</p>}
-        <FarmLocationEditor key={`${farm.id}:${farm.latitude}:${farm.longitude}`} farm={farm} perform={perform} locale={locale} onSaved={()=>setSource('LIVE')}/>
-        <label className="checkbox-label"><input type="checkbox" checked={Boolean(plot.low_lying)} disabled={busy}
-          onChange={e=>{const low_lying=e.target.checked;void perform(()=>request(`/flood/plots/${plot.id}/vulnerability`,{
-            method:'POST',body:JSON.stringify({low_lying}),
-          }),t('Plot waterlogging history updated','জমির জলাবদ্ধতার তথ্য সংরক্ষিত হয়েছে'))}}/>
-          {t('My plot is low-lying or has prior waterlogging','আমার জমি নিচু বা আগে জলাবদ্ধতা হয়েছে')}
-        </label>
-      </section>
+    <div className="flood-grid rain-first">
       <section className="panel rain-summary" aria-live="polite">
         <span className="icon-box blue rain-icon" data-refreshing={forecast.isFetching} aria-hidden="true"><CloudRain size={27}/></span>
-        <span className="eyebrow">{locale==='bn'?`${horizon} ঘণ্টার বৃষ্টির পূর্বাভাস`:`${horizon}-HOUR RAIN OUTLOOK`}</span>
+        <h2>{t(`${horizon}-hour rain outlook`,`${new Intl.NumberFormat('bn-BD').format(horizon)} ঘণ্টার বৃষ্টির পূর্বাভাস`)}</h2>
         {forecast.isError&&<div className="error" role="alert">
           <p>{mode==='LIVE'?t('Live weather unavailable.','হালনাগাদ আবহাওয়া পাওয়া যাচ্ছে না।'):t('Sample outlook unavailable.','নমুনা পূর্বাভাস পাওয়া যাচ্ছে না।')}</p>
           <p>{forecast.error.message}</p>
         </div>}
         {forecast.isFetching&&<p role="status">{t('Loading rainfall outlook…','বৃষ্টির পূর্বাভাস লোড হচ্ছে…')}</p>}
         {data&&<>
-          <div className="rain-total ui-reveal" key={forecastKey}>{data.total_mm}<small>{t('mm','মিমি')}</small></div>
+          <div className="rain-total ui-reveal" key={'total-'+forecastKey}>{data.total_mm}<small>{t('mm','মিমি')}</small></div>
           <span className="badge amber">{expired?t('Forecast expired','পূর্বাভাসের মেয়াদ শেষ'):
             data.level==='prepare'?t('Review rain preparations','বৃষ্টির প্রস্তুতি পর্যালোচনা করুন'):t('Monitor conditions','পরিস্থিতি পর্যবেক্ষণ করুন')}</span>
           <div className="source"><span className={`badge ${data.meta.is_simulated?'amber':'green'}`}>
             {data.meta.is_simulated?t('Simulated scenario','নমুনা পরিস্থিতি'):t('Live forecast','হালনাগাদ পূর্বাভাস')}</span>
-            <span>{data.meta.source_name}</span>
+            <span>{data.meta.source_name==='scenario_fixture'?t('AgroSphere sample data','অ্যাগ্রোস্ফিয়ারের নমুনা তথ্য'):data.meta.source_name}</span>
             {data.meta.freshness==='stale'&&<span className="badge amber">{t('Older forecast','পুরোনো পূর্বাভাস')}</span>}
           </div>
           {!expired&&<RainScene key={forecastKey} hasRain={data.total_mm>0}/>}
@@ -98,6 +87,25 @@ export function FloodOutlook({plot, farm, busy, perform, locale}: {
         <button type="button" className="btn secondary" disabled={forecast.isFetching} onClick={()=>void forecast.refetch()}>
           {forecast.isError?t('Retry forecast','আবার চেষ্টা করুন'):t('Refresh outlook','পূর্বাভাস হালনাগাদ করুন')}
         </button>
+      </section>
+      <section className="panel">
+        <div className="section-heading"><div>
+          <h2>{farm.location_name||farm.district||farm.name}</h2></div><MapPin size={22}/></div>
+        {!hasLocation&&<p>{t('Save the farm location below to enable a live forecast.','হালনাগাদ পূর্বাভাস পেতে নিচে খামারের অবস্থান সংরক্ষণ করুন।')}</p>}
+        <button type="button" className="btn secondary" aria-expanded={editingLocation} aria-controls="forecast-location-editor"
+          onClick={()=>setEditingLocation(previous=>!previous)}>
+          {editingLocation?t('Hide location settings','অবস্থানের সেটিংস বন্ধ করুন'):
+            hasLocation?t('Change farm location','খামারের অবস্থান বদলান'):t('Set farm location','খামারের অবস্থান দিন')}
+        </button>
+        <div id="forecast-location-editor" hidden={!editingLocation}>
+          {editingLocation&&<FarmLocationEditor key={`${farm.id}:${farm.latitude}:${farm.longitude}`} farm={farm} perform={perform} locale={locale} onSaved={()=>setSource('LIVE')}/>}
+        </div>
+        <label className="checkbox-label"><input type="checkbox" checked={Boolean(plot.low_lying)} disabled={busy}
+          onChange={e=>{const low_lying=e.target.checked;void perform(()=>request(`/flood/plots/${plot.id}/vulnerability`,{
+            method:'POST',body:JSON.stringify({low_lying}),
+          }),t('Plot waterlogging history updated','জমির জলাবদ্ধতার তথ্য সংরক্ষিত হয়েছে'))}}/>
+          {t('My plot is low-lying or has prior waterlogging','আমার জমি নিচু বা আগে জলাবদ্ধতা হয়েছে')}
+        </label>
       </section>
     </div>
     {hourly&&hourly.length>0&&<section className="panel rain-result-chart" key={forecastKey}>

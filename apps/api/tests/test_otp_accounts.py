@@ -1,4 +1,5 @@
 import base64
+import json
 from itertools import count
 
 import pytest
@@ -11,6 +12,8 @@ from tests.test_platform import client, picture
 
 @pytest.fixture(autouse=True)
 def configured_sms(monkeypatch):
+    monkeypatch.setenv('AUTH_EMAIL_PROVIDER', 'twilio')
+    monkeypatch.setenv('ENABLE_SMS_VERIFICATION', '1')
     monkeypatch.delenv('TWILIO_ACCOUNT_SID', raising=False)
     monkeypatch.delenv('TWILIO_AUTH_TOKEN', raising=False)
     monkeypatch.setenv('TWILIO_VERIFY_SERVICE_SID', 'VA' + 'a' * 32)
@@ -28,7 +31,7 @@ def test_unconfigured_otp_never_claims_to_send_a_code(client, monkeypatch):
     assert 'verification_id' not in response.json()
 
 
-def test_hosted_accounts_allow_password_signup_and_login_with_encryption(client, monkeypatch):
+def test_hosted_accounts_require_opt_in_and_support_both_signup_paths(client, monkeypatch):
     monkeypatch.setenv('HOSTING_TIER', 'vercel_demo')
     monkeypatch.setenv('ENABLE_HOSTED_ACCOUNTS', '1')
     monkeypatch.setenv('SIGNUP_DATA_KEY', 'invalid-test-key')
@@ -37,7 +40,7 @@ def test_hosted_accounts_allow_password_signup_and_login_with_encryption(client,
 
     monkeypatch.setenv('SIGNUP_DATA_KEY', Fernet.generate_key().decode())
     options = client.get('/api/v1/auth/options').json()
-    assert options['demo'] and options['signup'] and not options['otp']
+    assert options['demo'] and options['signup'] and options['otp'] and options['password_login']
     contact = 'hosted-test@example.test'
     password = 'synthetic test password'
     profile = {
@@ -47,9 +50,31 @@ def test_hosted_accounts_allow_password_signup_and_login_with_encryption(client,
         'photo_base64': base64.b64encode(picture()).decode(),
         'password': password, 'confirm_password': password,
     }
-    signup = client.post('/api/v1/auth/signup', json={'contact': contact, 'profile': profile})
+    body = {'contact': contact, 'profile': profile}
+    monkeypatch.setenv('ENABLE_SMS_VERIFICATION', '0')
+    monkeypatch.setenv('AUTH_EMAIL_PROVIDER', 'disabled')
+    assert client.get('/api/v1/auth/options').json()['signup'] is True
+    direct = client.post('/api/v1/auth/signup', json=body | {'contact': '+৮৮০১৭১২৩৪৫৬৭৯'})
+    assert direct.status_code == 200, direct.text
+    direct_headers = {'Authorization': 'Bearer ' + direct.json()['token']}
+    assert client.get('/api/v1/me', headers=direct_headers).json()['phone'] == '+8801712345679'
+    monkeypatch.setenv('AUTH_EMAIL_PROVIDER', 'twilio')
+    sid = 'VE' + 'f' * 32
+    monkeypatch.setattr(otp_auth, 'send_limit', otp_auth.AuthLimiter())
+    monkeypatch.setattr(otp_auth, 'check_limit', otp_auth.AuthLimiter())
+
+    def fake_provider(endpoint, data):
+        if endpoint == 'Verifications':
+            assert data['To'] == contact
+            return {'sid': sid, 'status': 'pending'}
+        return {'to': contact, 'status': 'approved' if data['Code'] == '123456' else 'pending'}
+
+    monkeypatch.setattr(otp_auth, 'verify_request', fake_provider)
+    started = client.post('/api/v1/auth/otp/start', json={'contact': contact, 'purpose': 'signup'})
+    assert started.status_code == 200 and started.json()['verification_id'] == sid
+    signup = client.post('/api/v1/auth/signup', json=body | {'verification_id': sid, 'code': '123456'})
     assert signup.status_code == 200, signup.text
-    assert client.post('/api/v1/auth/otp/start', json={'contact': contact, 'purpose': 'signup'}).status_code == 403
+    assert client.post('/api/v1/auth/signup', json=body | {'verification_id': sid, 'code': '123456'}).status_code == 401
     login = client.post('/api/v1/auth/password', json={'contact': contact, 'password': password})
     assert login.status_code == 200
     headers = {'Authorization': 'Bearer ' + login.json()['token']}
@@ -152,6 +177,10 @@ def test_otp_signup_login_and_role_permissions(client, monkeypatch):
         with Session() as db:
             private = db.get(SignupIdentity, own['id'])
             assert profile['national_id'].encode() not in private.encrypted_details
+            assert private.contact_verified
+            assert json.loads(otp_auth.open_identity(private.encrypted_details)) == {
+                'national_id': profile['national_id'], 'address': profile['permanent_address'],
+            }
             assert private.encrypted_photo != photo.content
             assert db.get(User, own['id']).password_hash.startswith('scrypt$')
         assert (own['phone'], own['email']) == (
@@ -172,7 +201,7 @@ def test_bangladesh_phone_length_and_email(client, monkeypatch):
 
     def fake_provider(endpoint, data):
         sent.append(data)
-        return {'sid': 'VE'+'a'*32, 'status': 'pending'}
+        return {'sid': 'VE' + f'{len(sent):032x}', 'status': 'pending'}
 
     monkeypatch.setattr(otp_auth, 'verify_request', fake_provider)
     monkeypatch.setattr(otp_auth, 'send_limit', otp_auth.AuthLimiter())

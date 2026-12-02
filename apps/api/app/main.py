@@ -35,6 +35,7 @@ from .admin_console import router as admin_console_router
 from .market_privacy import owner_export as market_owner_export, erase_account as erase_market_account
 from .market_auth import router as auth_router, AuthLimiter
 from .otp_auth import router as otp_router, demo_login_enabled, hosted_password_accounts_enabled, open_identity
+from .local_signup_inbox import LocalSignupInbox
 from .rescue import router as rescue_router
 from .farm_tools import (
     RECORD_KINDS as FARM_TOOL_RECORDS,
@@ -113,6 +114,7 @@ async def lifespan(app: FastAPI):
     app.state.market_auth_limiter = AuthLimiter()
     app.state.farmer_chat_limiter = AuthLimiter(ip_limit=60, identity_limit=14, by_destination=True)
     app.state.demo_login_limiter = AuthLimiter(window=3600, ip_limit=30, identity_limit=30)
+    app.state.local_signup_inbox = LocalSignupInbox()
     yield
 
 
@@ -132,7 +134,9 @@ async def request_headers(request: Request, call_next):
     path = request.url.path.rstrip('/')
     if (public_demo_enabled() and request.method == 'POST' and path.startswith('/api/v1/auth/')
             and path not in {'/api/v1/auth/demo', '/api/v1/auth/logout', '/api/v1/auth/admin/login'}
-            and not (path in {'/api/v1/auth/signup', '/api/v1/auth/password'} and hosted_password_accounts_enabled())):
+            and not (path in {'/api/v1/auth/signup', '/api/v1/auth/password',
+                              '/api/v1/auth/otp/start', '/api/v1/auth/otp/verify'}
+                     and hosted_password_accounts_enabled())):
         response = JSONResponse({'message': 'This account action is unavailable on this deployment.'}, status_code=403)
     else:
         response = await call_next(request)
@@ -650,15 +654,19 @@ async def validation_error(request: Request, error: RequestValidationError):
 
 @app.get('/api/v1/me')
 def me(user: Who, db: Db):
-    identity = db.get(SignupIdentity, user.id)
+    identity = db.execute(select(
+        SignupIdentity.gender, (func.length(SignupIdentity.encrypted_photo) > 0).label('has_signup_photo'),
+    ).where(SignupIdentity.user_id == user.id)).one_or_none()
     return {**user_view(user), 'phone':user.phone, 'age':user.age,
-            'gender':identity.gender if identity else None, 'preferences':_prefs(user)}
+            'gender':identity.gender if identity else None,
+            'has_signup_photo': bool(identity and identity.has_signup_photo),
+            'preferences':_prefs(user)}
 
 
 @app.get('/api/v1/me/signup-photo')
 def signup_photo(user: Who, db: Db):
     identity = db.get(SignupIdentity, user.id)
-    if not identity:
+    if not identity or not identity.encrypted_photo:
         raise HTTPException(404, 'No signup photo is available')
     return Response(open_identity(identity.encrypted_photo), media_type='image/jpeg',
                     headers={'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff'})

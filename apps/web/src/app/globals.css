@@ -30,6 +30,8 @@
 .account-identity{display:grid;gap:12px;min-width:0;margin:0;padding:14px 12px;border:1px solid var(--line);border-radius:10px}
 .account-identity legend{padding:0 6px;font-weight:650}
 .account-fields textarea{width:100%;margin-top:6px;font-size:16px;resize:vertical}
+.account-access form.account-fields :is(input,select,textarea)[aria-invalid="true"]{border-color:#a6251f}
+.account-access .account-fields small.account-field-warning{display:block;margin-top:5px;color:#a6251f}
 .farm-tools {display:grid; gap:1rem; min-width:0}
 .farm-tool-tabs {display:flex; flex-wrap:wrap; gap:.45rem; padding:.25rem 0}
 .farm-tool-tabs a {padding:.55rem .78rem; border:1px solid var(--line); border-radius:.65rem}

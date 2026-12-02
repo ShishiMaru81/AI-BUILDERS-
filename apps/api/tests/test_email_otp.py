@@ -11,7 +11,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from fastapi.testclient import TestClient
 
 from app import otp_auth
-from app.db import Session
+from app.db import Session, SignupIdentity
 from tests.test_platform import client, picture
 
 
@@ -58,8 +58,7 @@ def mail(monkeypatch):
 def profile():
     return {
         'name': 'Email farmer', 'age': 25, 'role': 'farmer', 'gender': 'female',
-        'national_id': '1234567890', 'present_address': 'Dhaka test address',
-        'permanent_address': 'Dhaka test address', 'ward_number': '12',
+        'national_id': '1234567890', 'address': 'Dhaka test address',
         'photo_base64': base64.b64encode(picture()).decode(),
         'password': 'email-test-password', 'confirm_password': 'email-test-password',
     }
@@ -94,7 +93,10 @@ def test_email_signup_and_login_use_shared_private_database(client, mail):
     me = client.get('/api/v1/me', headers={'Authorization': 'Bearer ' + token})
     assert me.json()['email'] == 'farmer@example.test'
     assert me.json()['role'] == 'farmer'
-    assert 'national_id' not in me.json()
+    assert 'national_id' not in me.json() and 'address' not in me.json()
+    with Session() as db:
+        identity = db.get(SignupIdentity, me.json()['id'])
+        assert identity.contact_verified and identity.encrypted_photo
     assert client.post('/api/v1/auth/otp/verify', json=signup | {'profile': profile()}).status_code == 401
     login = pending(client, mail, 'login')
     assert client.post('/api/v1/auth/otp/verify', json=login).status_code == 200
@@ -140,35 +142,44 @@ def test_failed_email_submission_does_not_leave_a_usable_challenge(client, mail,
         assert db.execute(text('SELECT COUNT(*) FROM email_verifications')).scalar_one() == 0
 
 
-@pytest.mark.parametrize(('contact', 'role'), [('+8801712345678', 'farmer'), ('buyer@example.test', 'customer')])
-def test_password_signup_without_delivery(client, mail, monkeypatch, contact, role):
+def test_password_signup_and_login_remain_available_without_delivery(client, mail, monkeypatch):
+    contact = 'buyer@example.test'
+    details = profile() | {'role': 'customer'}
+    challenge = pending(client, mail, contact=contact)
+    account = client.post('/api/v1/auth/otp/verify', json=challenge | {'profile': details})
+    assert account.status_code == 200
     monkeypatch.delenv('SMTP_PASSWORD')
-    details = profile() | {'role': role}
-    body = {'contact': contact, 'profile': details}
+    body = {'contact': 'unverified@example.test', 'profile': details}
     signup = '/api/v1/auth/signup'
     invalid = client.post(signup, json=body | {'profile': details | {'role': 'admin'}})
     assert invalid.status_code == 422 and details['password'] not in invalid.text
-    account = client.post(signup, json=body)
-    assert account.status_code == 200, account.text
-    assert account.json()['user']['role'] == role
-    assert client.post(signup, json=body).status_code == 409
+    assert client.post(signup, json=body | {'code': '123456'}).status_code == 422
+    created = client.post(signup, json=body)
+    assert created.status_code == 200, created.text
+    assert created.headers['Cache-Control'] == 'no-store'
+    assert client.post(signup, json=body | {'contact': body['contact'].upper()}).status_code == 409
+    with Session() as db:
+        identity = db.get(SignupIdentity, created.json()['user']['id'])
+        assert not identity.contact_verified and identity.encrypted_photo
+    direct_login = client.post('/api/v1/auth/password', json={
+        'contact': body['contact'], 'password': details['password'],
+    })
+    assert direct_login.status_code == 200
+    assert direct_login.json()['user']['id'] == created.json()['user']['id']
     credentials = {'contact': contact, 'password': details['password']}
     assert client.post('/api/v1/auth/password', json=credentials | {'password': 'wrong'}).status_code == 401
     session = client.post('/api/v1/auth/password', json=credentials).json()
     assert session['user']['id'] == account.json()['user']['id']
     headers = {'Authorization': 'Bearer ' + session['token']}
-    assert client.get('/api/v1/market/farmer/dashboard', headers=headers).status_code == (200 if role == 'farmer' else 403)
-    assert client.get('/api/v1/market/cart', headers=headers).status_code == (200 if role == 'customer' else 403)
-    monkeypatch.setenv('SMTP_PASSWORD', 'private-app-password')
-    if '@' in contact:
-        challenge = client.post('/api/v1/auth/otp/start', json={'contact': contact, 'purpose': 'login'})
-        assert challenge.status_code == 200
-    assert mail == []
+    assert client.get('/api/v1/market/farmer/dashboard', headers=headers).status_code == 403
+    assert client.get('/api/v1/market/cart', headers=headers).status_code == 200
+    assert len(mail) == 1
 
 
 def test_unconfigured_email_and_disabled_sms_cannot_send(client, mail, monkeypatch):
     monkeypatch.delenv('SMTP_PASSWORD')
-    assert client.get('/api/v1/auth/options').json()['signup'] is True
+    options = client.get('/api/v1/auth/options').json()
+    assert options['signup'] and options['password_login'] and options['demo'] and not options['otp']
     for contact in ['farmer@example.test', '+8801712345678']:
         response = client.post('/api/v1/auth/otp/start', json={'contact': contact, 'purpose': 'signup'})
         assert response.status_code == 503
@@ -202,3 +213,51 @@ def test_database_failure_after_smtp_acceptance_is_not_reported_as_success(clien
     assert len(mail) == 1
     with Session() as db:
         assert db.execute(text('SELECT COUNT(*) FROM email_verifications')).scalar_one() == 0
+
+
+def test_local_inbox_signup_uses_an_expiring_single_use_code(client, mail, monkeypatch):
+    from app.main import app
+
+    monkeypatch.setenv('AUTH_EMAIL_PROVIDER', 'local_inbox')
+    monkeypatch.setenv('HOSTING_TIER', 'local')
+    monkeypatch.setenv('DATA_MODE', 'DEMO')
+    with TestClient(app, base_url='http://127.0.0.1', client=('127.0.0.1', 49999)) as local:
+        options = local.get('/api/v1/auth/options').json()
+        assert options['signup'] and options['demo_email_inbox'] and options['default_channel'] == 'email'
+        start = '/api/v1/auth/otp/start'
+        body = {'contact': 'local-farm@example.test', 'purpose': 'signup'}
+        assert local.post(start, json=body | {'contact': 'local-farm@example.com'}).status_code == 422
+        assert local.post(start, json=body | {'purpose': 'login'}).status_code == 422
+        first = local.post(start, json=body)
+        assert first.status_code == 200 and set(first.json()) == {'verification_id'}
+        first_id = first.json()['verification_id']
+        inbox = '/api/v1/auth/demo-inbox'
+        second = local.post(start, json=body)
+        challenge = second.json()['verification_id']
+        assert re.fullmatch(r'DM[0-9a-f]{32}', challenge)
+        assert local.get(inbox, params={'challenge': first_id}).status_code == 404
+        params = {'challenge': challenge, 'locale': 'bn'}
+        message = local.get(inbox, params=params)
+        assert message.status_code == 200 and message.headers['Cache-Control'] == 'no-store'
+        code = re.search(r'<strong>([0-9]{6})</strong>', message.text).group(1)
+        assert local.get(inbox, params=params, headers={'Host': 'remote.test'}).status_code == 404
+        assert local.get(inbox, params=params, headers={'X-Forwarded-For': '127.0.0.1'}).status_code == 404
+        assert local.get(inbox, params=params, headers={'Origin': 'https://remote.test'}).status_code == 404
+        payload = body | {'verification_id': challenge, 'code': code, 'profile': profile()}
+        wrong = '000000' if code != '000000' else '111111'
+        verify = '/api/v1/auth/otp/verify'
+        monkeypatch.setenv('AUTH_EMAIL_PROVIDER', 'smtp')
+        assert local.post(verify, json=payload).status_code == 401
+        monkeypatch.setenv('AUTH_EMAIL_PROVIDER', 'local_inbox')
+        assert local.post(verify, json=payload | {'code': wrong}).status_code == 401
+        registered = local.post(verify, json=payload)
+        assert registered.status_code == 200 and registered.json()['user']['id']
+        assert local.post(verify, json=payload).status_code == 401
+        assert local.get(inbox, params=params).status_code == 404
+        with Session() as db:
+            row = db.get(SignupIdentity, registered.json()['user']['id'])
+            assert row.contact_verified and row.encrypted_photo
+        monkeypatch.setenv('HOSTING_TIER', 'production')
+        assert not local.get('/api/v1/auth/options').json()['demo_email_inbox']
+        assert local.post(start, json=body).status_code == 503
+    assert mail == []

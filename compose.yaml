@@ -14,7 +14,10 @@ services:
       timeout: 3s
       retries: 20
   api:
-    build: ./apps/api
+    build: &api_build
+      context: .
+      dockerfile: deploy/api.Dockerfile
+      target: runtime
     environment:
       DATABASE_URL: postgresql+psycopg://agrosphere:local_dev_password@db:5432/agrosphere
       DATA_MODE: DEMO
@@ -23,10 +26,25 @@ services:
       MODEL_DIR: /models
       MULTICROP_MODEL_DIR: /models/multicrop
       SIGNUP_DATA_KEY: ${SIGNUP_DATA_KEY:-}
+      AUTH_EMAIL_PROVIDER: ${AUTH_EMAIL_PROVIDER:-smtp}
+      ENABLE_SMS_VERIFICATION: ${ENABLE_SMS_VERIFICATION:-0}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-465}
+      SMTP_TLS_MODE: ${SMTP_TLS_MODE:-ssl}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      TWILIO_VERIFY_SERVICE_SID: ${TWILIO_VERIFY_SERVICE_SID:-}
+      TWILIO_API_KEY_SID: ${TWILIO_API_KEY_SID:-}
+      TWILIO_API_KEY_SECRET: ${TWILIO_API_KEY_SECRET:-}
+      TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
+      TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       GROQ_VISION_MODEL: ${GROQ_VISION_MODEL:-qwen/qwen3.8-27b}
+      GROQ_CHAT_MODEL: ${GROQ_CHAT_MODEL:-qwen/qwen3.8-27b}
+      GROQ_CHAT_FALLBACK_MODEL: ${GROQ_CHAT_FALLBACK_MODEL-openai/gpt-oss-120b}
     ports: ["127.0.0.1:${API_PORT:-8100}:8000"]
-    volumes: ["images:/app/storage", "./ml/artifacts:/models:ro"]
+    volumes: ["images:/app/storage"]
     depends_on:
       db: {condition: service_healthy}
     healthcheck:
@@ -50,7 +68,7 @@ services:
       retries: 12
       start_period: 20s
   marketplace-worker:
-    build: ./apps/api
+    build: *api_build
     command: ["python", "-m", "app.market_worker"]
     restart: unless-stopped
     environment:

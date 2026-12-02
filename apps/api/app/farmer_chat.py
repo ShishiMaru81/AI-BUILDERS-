@@ -113,17 +113,21 @@ When discussing symptoms, describe possible causes and suggest observations for 
 Answer in the requested language even when a publisher's title is in a different language."""
 
 
+def groq_chat_models() -> tuple[str, ...]:
+    primary = os.getenv('GROQ_CHAT_MODEL', '').strip() or 'qwen/qwen3.8-27b'
+    backup = os.getenv('GROQ_CHAT_FALLBACK_MODEL', 'openai/gpt-oss-120b').strip()
+    return tuple(dict.fromkeys(filter(None, (primary, backup))))
+
+
 def groq_json(system: str, inputs: dict, tokens: int) -> dict:
     key = os.getenv('GROQ_API_KEY', '').strip()
     if not key:
         return {}
-    model = os.getenv('GROQ_CHAT_MODEL') or 'qwen/qwen3.8-27b'
-    backup = os.getenv('GROQ_CHAT_FALLBACK_MODEL', 'openai/gpt-oss-120b')
     body = dict(temperature=0.1,
                 response_format={'type': 'json_object'}, messages=[
                     {'role': 'system', 'content': system},
                     {'role': 'user', 'content': json.dumps(inputs, ensure_ascii=False, default=str)}])
-    for candidate in dict.fromkeys(filter(None,(model,backup))):
+    for candidate in groq_chat_models():
         params = dict(body, model=candidate, max_completion_tokens=tokens)
         if candidate == 'qwen/qwen3.8-27b':
             params['reasoning_effort'] = 'none'

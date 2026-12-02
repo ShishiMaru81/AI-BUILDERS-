@@ -3,9 +3,15 @@ import {expect, test} from '@playwright/test';
 const api = process.env.E2E_API_URL || 'http://127.0.0.1:8333/api/v1';
 
 test('the account headline rises phrase by phrase and stays readable in reduced motion', async({page})=>{
+  await page.route('**/api/v1/auth/options', route => route.fulfill({json: {
+    demo: true, signup: true, password_login: true,
+    channels: {email: true, sms: false}, default_channel: 'email',
+  }}));
   await page.setViewportSize({width:1280,height:800});
   await page.goto('/en');
   const art=page.locator('.account-farm-art');
+  const coverImage=/\/account-harvest-cover\.webp/;
+  await expect(art).toHaveCSS('background-image',coverImage);
   await expect(art).toHaveCSS('animation-name','account-farm-arrive');
   const heading=page.getByRole('heading',{name:'From farm to market'});
   const phrases=heading.locator('.account-headline-line > span');
@@ -15,12 +21,13 @@ test('the account headline rises phrase by phrase and stays readable in reduced 
   await expect.poll(() => phrases.last().evaluate(phrase =>
     phrase.getBoundingClientRect().top - phrase.parentElement!.getBoundingClientRect().top,
   )).toBe(0);
-  const asset=await page.request.get('/account-farm-morning.webp');
+  const asset=await page.request.get('/account-harvest-cover.webp');
   expect(asset.ok()).toBeTruthy();
   expect(asset.headers()['content-type']).toContain('image/webp');
   const modes=page.getByRole('group',{name:'Account options'});
   await modes.getByRole('button',{name:'Sign up',exact:true}).click();
   await expect(modes.getByRole('button',{name:'Sign up',exact:true})).toHaveAttribute('aria-pressed','true');
+  await expect(art).toHaveCSS('background-image',coverImage);
   await expect(page.getByRole('textbox',{name:'Full name'})).toBeVisible();
   await modes.getByRole('button',{name:'Sign in',exact:true}).click();
   await expect(page.getByRole('textbox',{name:'Full name'})).toHaveCount(0);

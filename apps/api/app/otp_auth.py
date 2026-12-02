@@ -1,4 +1,4 @@
-"""Verified account signup/login with SMTP email or optional Twilio delivery."""
+"""Password accounts with optional SMTP email or Twilio verification flows."""
 import base64
 import binascii
 import io
@@ -7,26 +7,30 @@ import os
 import warnings
 import re
 import secrets
+from datetime import timedelta
 from typing import Literal
 
 import httpx
 from cryptography.fernet import Fernet, InvalidToken
 from PIL import Image, ImageOps
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
-from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import delete, select, update
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from . import public_demo_enabled
-from .db import SignupIdentity, User, fixture_contact, get_db
-from .email_otp import smtp_ready, start_email, consume_email
+from .db import EmailVerification, SignupIdentity, User, fixture_contact, get_db
+from .email_otp import clock, smtp_ready, start_email, consume_email
+from .local_signup_inbox import enabled as local_inbox_allowed
 from .market_auth import AuthLimiter, _DUMMY_HASH, hash_password, issue_session, limit_auth, normalize_email, verify_password
 
 router = APIRouter(prefix='/api/v1/auth', tags=['authentication'])
 send_limit = AuthLimiter(window=600, ip_limit=12, identity_limit=3, by_destination=True)
 check_limit = AuthLimiter(window=600, ip_limit=40, identity_limit=10, by_destination=True)
 BANGLA_DIGITS = str.maketrans('০১২৩৪৫৬৭৮৯', '0123456789')
+VERIFICATION_ID_PATTERN = r'^(?:VE|EM|DM)[a-fA-F0-9]{32}$'
 
 
 def demo_login_enabled() -> bool:
@@ -60,15 +64,25 @@ class ProfileInput(BaseModel):
     role: Literal['farmer', 'customer']
 
     national_id: SecretStr
-    permanent_address: str = Field(min_length=5, max_length=500)
-    present_address: str = Field(min_length=5, max_length=500)
-    ward_number: str = Field(pattern=r'^[0-9]{1,4}$')
+    address: str = Field(min_length=5, max_length=500)
     gender: Literal['male', 'female']
     photo_base64: SecretStr = Field(min_length=4, max_length=1398104)
     password: SecretStr = Field(min_length=10, max_length=128)
     confirm_password: SecretStr = Field(min_length=10, max_length=128)
 
-    @field_validator('name', 'permanent_address', 'present_address', mode='before')
+    @model_validator(mode='before')
+    @classmethod
+    def accept_legacy_address(cls, values):
+        if isinstance(values, dict):
+            values = dict(values)
+            permanent = values.pop('permanent_address', None)
+            present = values.pop('present_address', None)
+            values.pop('ward_number', None)
+            if 'address' not in values and (permanent or present):
+                values['address'] = permanent or present
+        return values
+
+    @field_validator('name', 'address', mode='before')
     @classmethod
     def trim_text(cls, value):
         return value.strip() if isinstance(value, str) else value
@@ -90,6 +104,8 @@ class ProfileInput(BaseModel):
 
 class PasswordSignup(Contact):
     profile: ProfileInput
+    verification_id: str | None = Field(default=None, pattern=VERIFICATION_ID_PATTERN)
+    code: str | None = Field(default=None, pattern=r'^[0-9]{4,10}$')
 
 
 class ContactPassword(Contact):
@@ -99,7 +115,7 @@ class ContactPassword(Contact):
 def identity_cipher() -> Fernet:
     try:
         return Fernet(os.environ['SIGNUP_DATA_KEY'].encode('ascii'))
-    except (KeyError, ValueError):
+    except (KeyError, ValueError, UnicodeError):
         raise HTTPException(503, 'Private signup storage is not configured on this server') from None
 
 
@@ -146,7 +162,7 @@ def passport_photo(value: SecretStr) -> bytes:
 
 
 class Verify(Start):
-    verification_id: str = Field(pattern=r'^(?:VE|EM)[a-fA-F0-9]{32}$')
+    verification_id: str = Field(pattern=VERIFICATION_ID_PATTERN)
     code: str = Field(pattern=r'^[0-9]{4,10}$')
     profile: ProfileInput | None = None
 
@@ -177,7 +193,10 @@ def verify_request(endpoint: str, data: dict[str, str]) -> dict:
         if endpoint == 'VerificationCheck' and response.status_code in (400, 404):
             raise HTTPException(401, 'The code is invalid or expired')
         response.raise_for_status()
-        return response.json()
+        result = response.json()
+        if not isinstance(result, dict):
+            raise ValueError('Invalid verification provider response')
+        return result
     except (httpx.HTTPError, ValueError):
         raise HTTPException(503, 'Could not reach the verification provider. Try again later.') from None
 
@@ -197,15 +216,49 @@ def otp_account(db: Session, account: User | None) -> bool:
 
 
 def email_provider() -> str:
-    return os.getenv('AUTH_EMAIL_PROVIDER', 'twilio').strip().lower()
+    return os.getenv('AUTH_EMAIL_PROVIDER', 'smtp').strip().lower()
 
 
-def available_channels() -> dict[str, bool]:
+def local_inbox_ready(request: Request) -> bool:
+    return email_provider() == 'local_inbox' and local_inbox_allowed(request) and signup_key_available()
+
+
+def available_channels(request: Request) -> dict[str, bool]:
     twilio = all(provider_settings())
+    provider = email_provider()
+    if provider == 'smtp':
+        email = smtp_ready()
+    elif provider == 'local_inbox':
+        email = local_inbox_ready(request)
+    else:
+        email = provider == 'twilio' and twilio
     return {
-        'email': smtp_ready() if email_provider() == 'smtp' else twilio,
-        'sms': twilio and os.getenv('ENABLE_SMS_VERIFICATION', '1') == '1',
+        'email': email,
+        'sms': provider != 'local_inbox' and twilio and os.getenv('ENABLE_SMS_VERIFICATION', '1') == '1',
     }
+
+
+def remember_twilio_challenge(db: Session, sid: str, body: Start) -> None:
+    now = clock()
+    row = db.get(EmailVerification, sid)
+    if row is None:
+        try:
+            db.execute(delete(EmailVerification).where(
+                EmailVerification.expires_at < (now - timedelta(days=1)).isoformat()))
+            # Twilio owns the code. The local record binds the challenge to our operation.
+            db.add(EmailVerification(id=sid, contact=body.contact, purpose=body.purpose, code_digest='',
+                                     expires_at=(now + timedelta(minutes=10)).isoformat()))
+            db.commit()
+            return
+        except IntegrityError:
+            db.rollback()
+            row = db.get(EmailVerification, sid)
+        except SQLAlchemyError:
+            db.rollback()
+            raise HTTPException(503, 'Could not save the verification request. Please request a new code.') from None
+    if (not row or row.contact != body.contact or row.purpose != body.purpose
+            or row.consumed or row.expires_at <= now.isoformat()):
+        raise HTTPException(503, 'Could not start a new verification. Please try again later.')
 
 
 def register_profile(db: Session, contact: str, profile: ProfileInput, cipher: Fernet, photo: bytes,
@@ -219,9 +272,7 @@ def register_profile(db: Session, contact: str, profile: ProfileInput, cipher: F
         db.flush()
         details = {
             'national_id': profile.national_id.get_secret_value(),
-            'permanent_address': profile.permanent_address,
-            'present_address': profile.present_address,
-            'ward_number': profile.ward_number,
+            'address': profile.address,
         }
         db.add(SignupIdentity(user_id=account.id, gender=profile.gender, contact_verified=contact_verified,
                               encrypted_details=cipher.encrypt(json.dumps(details).encode('utf-8')),
@@ -237,11 +288,17 @@ def register_profile(db: Session, contact: str, profile: ProfileInput, cipher: F
 @router.post('/signup')
 def password_signup(body: PasswordSignup, request: Request, response: Response, db: Session = Depends(get_db)):
     response.headers['Cache-Control'] = 'no-store'
+    if body.verification_id is not None or body.code is not None:
+        if body.verification_id is None or body.code is None:
+            raise HTTPException(422, 'Provide both a verification ID and a code')
+        return verify(Verify(contact=body.contact, purpose='signup', profile=body.profile,
+                             verification_id=body.verification_id, code=body.code), request, response, db)
     limit_auth(request, body.contact)
+    cipher = identity_cipher()
     if lookup(db, body.contact):
         raise HTTPException(409, 'An account already uses this contact')
-    return register_profile(db, body.contact, body.profile, identity_cipher(),
-                            passport_photo(body.profile.photo_base64), contact_verified=False)
+    photo = passport_photo(body.profile.photo_base64)
+    return register_profile(db, body.contact, body.profile, cipher, photo, contact_verified=False)
 
 
 @router.post('/password')
@@ -258,14 +315,49 @@ def password_login(body: ContactPassword, request: Request, response: Response, 
 
 
 @router.get('/options')
-def auth_options():
-    if public_demo_enabled():
-        return {'demo': demo_login_enabled(), 'otp': False, 'signup': hosted_password_accounts_enabled(),
-                'channels': {'email': False, 'sms': False}, 'default_channel': 'phone'}
-    channels = available_channels()
+def auth_options(request: Request, response: Response):
+    response.headers['Cache-Control'] = 'no-store'
+    password_login = not public_demo_enabled() or hosted_password_accounts_enabled()
+    channels = available_channels(request) if password_login else {'email': False, 'sms': False}
     otp = any(channels.values())
-    return {'demo': demo_login_enabled(), 'otp': otp, 'signup': signup_key_available(), 'channels': channels,
-            'default_channel': 'email' if email_provider() == 'smtp' else 'phone'}
+    return {'demo': demo_login_enabled(), 'otp': otp, 'signup': password_login and signup_key_available(),
+            'password_login': password_login, 'channels': channels,
+            'demo_email_inbox': local_inbox_ready(request),
+            'default_channel': 'email' if channels['email'] and (email_provider() != 'twilio' or not channels['sms']) else 'phone'}
+
+
+@router.get('/demo-inbox', response_class=HTMLResponse, include_in_schema=False)
+def demo_inbox(request: Request, challenge: str = '', locale: Literal['en', 'bn'] = 'en', db: Session = Depends(get_db)):
+    if not local_inbox_ready(request) or not re.fullmatch(r'DM[0-9a-f]{32}', challenge):
+        raise HTTPException(404)
+    row = db.get(EmailVerification, challenge)
+    code = request.app.state.local_signup_inbox.code_for(challenge)
+    if (not code or not row or row.purpose != 'signup' or not row.contact.endswith('.test')
+            or row.consumed or row.attempts >= 5 or row.expires_at <= clock().isoformat()):
+        raise HTTPException(404, 'No active test message. Request another code from signup.')
+    title = 'পরীক্ষামূলক ইনবক্স' if locale == 'bn' else 'Local test inbox'
+    instruction = ('কোডটি কপি করে অ্যাকাউন্ট খোলার পাতায় ফিরে যান। কোনো বাইরের ইমেইল পাঠানো হয়নি।'
+                   if locale == 'bn' else 'Copy the code and return to signup. No external email was sent.')
+    return HTMLResponse(
+        f'<!doctype html><html lang="{locale}"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        f'<title>{title}</title><style>'
+        'body{margin:10vh auto;padding:1.5rem;max-width:33rem;background:#f5f4eb;color:#192619;'
+        'font:1rem/1.6 system-ui}strong{font:700 clamp(2rem,9vw,3rem)/1.4 monospace;letter-spacing:.15em}'
+        f'</style></head><body><main><h1>{title}</h1><strong>{code}</strong>'
+        f'<p>{instruction}</p></main></body></html>',
+        headers={
+            'Cache-Control': 'no-store',
+            'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+            'Referrer-Policy': 'no-referrer',
+            'X-Robots-Tag': 'noindex',
+        },
+    )
+
+
+def check_local_signup(body: Start) -> None:
+    if body.purpose != 'signup' or not body.contact.endswith('.test'):
+        raise HTTPException(422, 'For this local signup, use a test email such as farmer@example.test')
 
 
 @router.post('/otp/start')
@@ -274,8 +366,11 @@ def start(body: Start, request: Request, response: Response, db: Session = Depen
     # An unavailable service must never return a pretend successful send,
     # including the account-enumeration protection path below.
     channel = 'email' if '@' in body.contact else 'sms'
-    if not available_channels()[channel]:
+    if not available_channels(request)[channel]:
         raise HTTPException(503, 'This verification method is not available on this server')
+    provider = email_provider()
+    if channel == 'email' and provider == 'local_inbox':
+        check_local_signup(body)
     if body.purpose == 'signup':
         identity_cipher()
     send_limit.check(request.client.host if request.client else 'unknown', body.contact)
@@ -283,14 +378,17 @@ def start(body: Start, request: Request, response: Response, db: Session = Depen
     # Use the same response shape for missing or unavailable accounts without sending a paid code.
     if (body.purpose == 'login' and (not otp_account(db, account))
             or body.purpose == 'signup' and account):
-        prefix = 'EM' if channel == 'email' and email_provider() == 'smtp' else 'VE'
+        prefix = {'smtp': 'EM', 'local_inbox': 'DM'}.get(provider, 'VE') if channel == 'email' else 'VE'
         return {'verification_id': prefix + secrets.token_hex(16)}
-    if channel == 'email' and email_provider() == 'smtp':
-        return {'verification_id': start_email(db, body.contact, body.purpose)}
+    if channel == 'email' and provider in {'smtp', 'local_inbox'}:
+        local_delivery = request.app.state.local_signup_inbox.deliver if provider == 'local_inbox' else None
+        return {'verification_id': start_email(db, body.contact, body.purpose, local_delivery)}
     started = verify_request('Verifications', {'To': body.contact, 'Channel': channel})
-    if started.get('status') != 'pending' or not re.fullmatch(r'VE[a-fA-F0-9]{32}', started.get('sid', '')):
+    sid = started.get('sid')
+    if started.get('status') != 'pending' or not isinstance(sid, str) or not re.fullmatch(r'VE[a-fA-F0-9]{32}', sid):
         raise HTTPException(503, 'The verification provider could not send a code')
-    return {'verification_id': started['sid']}
+    remember_twilio_challenge(db, sid, body)
+    return {'verification_id': sid}
 
 
 @router.post('/otp/verify')
@@ -310,17 +408,31 @@ def verify(body: Verify, request: Request, response: Response, db: Session = Dep
         cipher = identity_cipher()
         photo = passport_photo(profile.photo_base64)
     channel = 'email' if '@' in body.contact else 'sms'
-    if not available_channels()[channel]:
+    if not available_channels(request)[channel]:
         raise HTTPException(503, 'This verification method is not available on this server')
-    if channel == 'email' and email_provider() == 'smtp':
-        if not body.verification_id.startswith('EM'):
+    provider = email_provider()
+    if channel == 'email' and provider in {'smtp', 'local_inbox'}:
+        if provider == 'local_inbox':
+            check_local_signup(body)
+        prefix = 'DM' if provider == 'local_inbox' else 'EM'
+        if not body.verification_id.startswith(prefix):
             raise invalid
         consume_email(db, body.verification_id, body.contact, body.purpose, body.code)
     else:
         if not body.verification_id.startswith('VE'):
             raise invalid
+        row = db.get(EmailVerification, body.verification_id)
+        if (not row or row.contact != body.contact or row.purpose != body.purpose
+                or row.consumed or row.expires_at <= clock().isoformat()):
+            raise invalid
         result = verify_request('VerificationCheck', {'VerificationSid': body.verification_id, 'Code': body.code})
         if result.get('status') != 'approved' or result.get('to') != body.contact:
+            raise invalid
+        changed = db.execute(update(EmailVerification).where(
+            EmailVerification.id == body.verification_id, EmailVerification.consumed.is_(False),
+            EmailVerification.expires_at > clock().isoformat(),
+        ).values(consumed=True))
+        if changed.rowcount != 1:
             raise invalid
     if profile is not None:
         return register_profile(db, body.contact, profile, cipher, photo, contact_verified=True)

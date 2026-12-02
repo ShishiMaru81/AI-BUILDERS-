@@ -13,7 +13,7 @@ async function catalog(page:Page,products:Product[]) {
     const path=new URL(route.request().url()).pathname;
     const found=products.find(p=>path===`/api/v1/market/products/${p.id}`);
     let body:unknown=[];
-    if(path==='/api/v1/me')body={id:'crop-owner',name:'Crop owner',role:'farmer',preferences:{language:'en',theme:'light',retraining_consent:false}};
+    if(path==='/api/v1/me')body={id:'crop-owner',name:'Crop owner',role:'customer',preferences:{language:'en',theme:'light',retraining_consent:false}};
     else if(path==='/api/v1/doctor/capabilities')body={crops:[]};
     else if(path==='/api/v1/doctor/models/current')body={available:false,labels:[],limitations:[]};
     else if(path==='/api/v1/market/products'||path.endsWith('/reviews'))body={items:products,total:products.length,offset:0,limit:12,has_more:false};

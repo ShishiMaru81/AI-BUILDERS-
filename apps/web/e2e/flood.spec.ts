@@ -3,11 +3,14 @@ import {expect, test} from '@playwright/test';
 const api=process.env.E2E_API_URL||'http://127.0.0.1:8333/api/v1';
 
 test('new account can reach the farm and plot setup without an invalid weather request', async({page,request})=>{
-  const account=await request.post(api+'/auth/register',{data:{
-    name:'Flood grower',email:`flood-${crypto.randomUUID()}@example.test`,password:'Example password 275!',role:'farmer',
-  }});
+  const account=await request.post(api+'/auth/demo',{data:{name:'Flood grower'}});
   expect(account.ok()).toBeTruthy();
   const {token}=await account.json();
+  const headers={Authorization:'Bearer '+token};
+  const farms=await (await request.get(api+'/farms',{headers})).json();
+  expect(farms).toHaveLength(1);
+  const emptied=await request.delete(api+'/farms/'+farms[0].id,{headers});
+  expect(emptied.ok()).toBeTruthy();
   await page.addInitScript(t=>localStorage.setItem('agrosphere-token',t),token);
   const urls:string[]=[];
   page.on('request',r=>{if(r.url().includes('/flood/plots/'))urls.push(r.url())});
@@ -18,6 +21,7 @@ test('new account can reach the farm and plot setup without an invalid weather r
   await setup.click();
   await expect(page.getByRole('heading',{name:'Create a farm',exact:true})).toBeVisible();
   expect(urls).toEqual([]);
+  await request.delete(api+'/me',{headers});
 });
 
 test('live outages have retry; switching to an unlocated plot resets the source',async({page,request})=>{

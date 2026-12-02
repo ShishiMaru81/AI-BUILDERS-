@@ -1,6 +1,6 @@
-# Enable real SMS verification locally
+# Optional SMS verification API using Twilio
 
-This checkout uses Twilio Verify. A disabled button means delivery or encrypted signup storage is not configured; changing a valid phone number will not enable it. No development code or simulated delivery enables real signup.
+The verification API uses Twilio Verify for SMS delivery. Web signup and sign-in use a password and accept either an email address or a Bangladesh mobile number. Configure Twilio only for clients using the verification API.
 
 1. Create/sign in to your [Twilio account](https://console.twilio.com/). Complete the account's verification steps yourself.
 2. In **Verify > Services**, create a verification service and copy its Service SID (`VA...`). Follow the [Verify quickstart](https://www.twilio.com/docs/verify/quickstarts).
@@ -17,9 +17,9 @@ From the repository root in your own terminal, run:
 
 If you have an Account SID and Auth Token instead of an API key, use `--configure --account-token`. This stores `TWILIO_ACCOUNT_SID` and `TWILIO_AUTH_TOKEN` privately. The backend supports either pair; a complete API key pair takes precedence. API keys are preferable for deployed services. Change pasted/exposed tokens in Twilio Console, then update the local file and restart the API.
 
-The first command prompts for each credential without displaying it, stores them in the ignored root `.env`, and generates a stable Fernet encryption key if one does not exist. Keep that key with your database backups: replacing it makes existing private signup details unreadable. Do not paste credentials into chat or put them in `NEXT_PUBLIC_*` settings. Existing process environment values take priority over `.env`.
+The first command prompts for each credential without displaying it, stores them in the ignored root `.env`, enables SMS delivery, and generates a stable Fernet encryption key if one does not exist. Keep that key with your database backups. Replacing it makes existing private signup details unreadable. Existing process environment values take priority over `.env`.
 
-The check reads the Twilio service and sends **no SMS**. It confirms service access, not handset delivery, destination permissions, or account credit. Restart the API and marketplace worker afterward, and reload the sign-in page. API, Alembic, and worker processes load the root `.env` automatically; hosting environment settings remain authoritative.
+The check reads the Twilio service to confirm service access. To check handset delivery, request a code through the API. Restart the API and marketplace worker after changing the settings. API, Alembic and worker processes load the root `.env` automatically. Hosting environment settings take precedence.
 
 ```powershell
 cd apps/api
@@ -29,9 +29,9 @@ cd apps/api
 ..\..\.venv\Scripts\python.exe -m app.market_worker
 ```
 
-Then open the app, select **Sign up**, enter your details and phone number, and request a real verification code. Enter the full number, for example `+8801712345678`, with exactly 14 characters including the leading `+`. Sign-in codes go only to existing eligible accounts. The response is the same whether a contact is registered. Twilio checks the code before the app saves the account or session.
+In an API client, follow the [verification API flow](email-setup.md#verification-api) with a Bangladesh mobile number as the contact. Use the international form, such as `+8801712345678`. Twilio checks the code before the API creates a verified account or issues a session.
 
-Email is a separate channel and additionally requires Twilio Verify's SendGrid integration. Configuring SMS credentials alone does not prove email delivery. Hosted or Docker services need the same settings injected into the API environment; do not upload the private local `.env` with source code.
+To deliver email using Twilio, configure its SendGrid integration and set `AUTH_EMAIL_PROVIDER=twilio`. You can also use [SMTP email](email-setup.md). Hosted services need these settings on the API. Local Docker Compose reads them from the ignored root `.env`.
 
 ## Current local database
 

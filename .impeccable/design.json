@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-02T10:06:13+06:00",
+  "title": "Design System: AgroSphere",
+  "extensions": {
+    "motion": [
+      {
+        "name": "field-pan",
+        "value": "1050ms cubic-bezier(.2,.7,.22,1)",
+        "purpose": "Settle the dashboard landscape on entry"
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "rail-to-dock",
+        "value": "860px"
+      },
+      {
+        "name": "compact-farm-hero",
+        "value": "620px"
+      }
+    ]
+  },
+  "narrative": {
+    "northStar": "Make the farmer's next action easy to find",
+    "overview": "Open farmland imagery supports a clear path to crop screening, rainfall, prices and records. The same palette and typography tie the account and workspace together.",
+    "keyCharacteristics": [
+      "Bangladesh delta landscape",
+      "Deep olive text",
+      "Opaque form surfaces",
+      "Reduced-motion support"
+    ]
+  }
+}

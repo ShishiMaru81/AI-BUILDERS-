@@ -1,6 +1,7 @@
 .git/
 **/node_modules/
 **/.next/
+**/.next-*/
 **/.netlify/
 **/.venv/
 **/__pycache__/
@@ -12,6 +13,16 @@ storage/
 .env.*
 **/.env
 **/.env.*
+**/*.pem
+**/*.key
+**/*.pfx
+**/*.p12
+**/.aws/
+**/.codex/
+**/.agents/
+work/
+storage-*/
+**/*.log
 data/plantvillage/images/
 data/plantvillage/leaf-map.json
 data/plantvillage/original_*.txt
