@@ -1,3 +1,9 @@
+## AgroDoctor short- and long-term advice · 2 December 2026
+
+AgroDoctor removed the model footer from cloud results and opens the Treatment tab for supported findings. Treatment and saved-case Farmer Chat now share bilingual plans with immediate field actions and longer-term prevention. Reviewed entries from the DAE register provide crop- and disease-specific blight examples with label checks. Uncertain screenings receive field checks, and harvested produce receives handling guidance.
+
+The production build, 73 focused backend tests, 91 web unit tests and 18 targeted browser tests passed. A separate local-model browser run used a labeled potato late blight photo to verify the advisory and registration link. An inconclusive photo showed follow-up steps. These checks cover the screening workflow and advisory display.
+
 ## Password signup and persistent appearance · 2 December 2026
 
 The signup form now creates an account directly with an email address or Bangladesh mobile number and a password. It validates the profile fields and encrypts identity details and the signup photo. New contacts are recorded as unverified. Existing verification API clients can still use a configured provider. The local preview starts with email and SMS delivery disabled.

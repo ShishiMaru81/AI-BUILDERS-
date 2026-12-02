@@ -270,16 +270,29 @@ def make_turn(question, locale, history, state, context, quote_lookup=None, boar
     if treatment := chat_treatment(question, fallback_lang, treatment_crops,
                                    (context.get('treatment_guidance') or {}).get(fallback_lang),
                                    state.get('treatment') is True):
+        bn = fallback_lang == 'bn'
+        sections = [treatment['summary']]
+        short_term = treatment.get('short_term')
+        if short_term:
+            title = 'স্বল্পমেয়াদি করণীয়' if bn else 'Short-term advisory'
+            sections.append('\n'.join([title, *(f'• {step}' for step in short_term)]))
+        elif treatment['steps']:
+            sections.append(' '.join(treatment['steps']))
+        if long_term := treatment.get('long_term'):
+            title = 'দীর্ঘমেয়াদি করণীয়' if bn else 'Long-term advisory'
+            sections.append('\n'.join([title, *(f'• {step}' for step in long_term)]))
         product_lines = [
             f"{item['name']} ({item['ingredient']}, {item['registration']})" for item in treatment['products']
         ]
-        example = ('ডিএইর তালিকার উদাহরণ' if fallback_lang == 'bn' else 'DAE-listed example') if product_lines else ''
-        text = ' '.join(filter(None, [treatment['summary'],
-                                      ' · '.join([example, *product_lines]) + '.' if example else '',
-                                      *treatment['steps']]))
+        if product_lines:
+            title = 'ডিএইর তালিকার উদাহরণ' if bn else 'DAE-listed examples'
+            sections.append('\n'.join([title, *(f'• {product}' for product in product_lines)]))
+        if product_checks := treatment.get('product_checks'):
+            title = 'ব্যবহারের আগে মিলিয়ে নিন' if bn else 'Check before use'
+            sections.append('\n'.join([title, *(f'• {check}' for check in product_checks)]))
         adviser = {'kind': 'call', 'target': 'tel:16123',
                    'label': 'কৃষি কল সেন্টারে ফোন করুন · ১৬১২৩' if fallback_lang == 'bn' else 'Call an agricultural adviser · 16123'}
-        return {'text': text, 'mode': 'tool', 'sources': treatment['sources'], 'actions': [adviser]}, {
+        return {'text': '\n\n'.join(sections), 'mode': 'tool', 'sources': treatment['sources'], 'actions': [adviser]}, {
             **state, 'treatment': True,
         }
 

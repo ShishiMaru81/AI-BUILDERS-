@@ -59,6 +59,16 @@ def test_greetings_and_off_topic_turns_do_not_replace_agricultural_context(monke
     assert followup['sources'] and 'blast' in followup['sources'][0]['label'].lower()
 
 
+def test_treatment_chat_shows_both_timeframes_and_label_checks(monkeypatch):
+    monkeypatch.setattr(chat, 'groq_json', lambda *_: pytest.fail('Treatment replies use the reviewed guidance.'))
+    reply, _ = chat.make_turn('What fungicide is listed for potato late blight?', 'en', [], {}, {})
+    text = reply['text']
+    assert text.index('Short-term advisory') < text.index('Long-term advisory')
+    assert 'DAE-listed examples' in text and 'AP-2534' in text
+    assert 'Check before use' in text and 'label' in text.lower()
+    assert 'g/L' not in text
+
+
 def test_classifier_declines_an_unrecognized_unrelated_request(monkeypatch):
     calls = []
 

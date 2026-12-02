@@ -43,8 +43,7 @@ export function DoctorCopilot({result, locale, visionAvailable, originalFile, or
   const queries = useQueryClient();
   const id = result.id;
   const path = '/doctor/cases/' + encodeURIComponent(id ?? '');
-  const [stage, setStage] = useState<Stage>(() =>
-    result.treatment_guidance?.[locale].status === 'registry_reference' ? 'treatment' : 'photos');
+  const [selectedStage, setStage] = useState<Stage | null>(null);
   const [change, setChange] = useState<DoctorChange | ''>('');
   const [note, setNote] = useState('');
   const [dateDraft, setDateDraft] = useState<string | null>(null);
@@ -60,6 +59,11 @@ export function DoctorCopilot({result, locale, visionAvailable, originalFile, or
   });
   const checkIns = detail.data?.check_ins ?? [];
   const treatment = (result.treatment_guidance ?? detail.data?.treatment_guidance)?.[locale];
+  const stage = selectedStage ?? (treatment && treatment.status !== 'monitor' && treatment.status !== 'uncertain'
+    ? 'treatment' : 'photos');
+  const shortTerm = treatment?.short_term ?? treatment?.steps ?? [];
+  const longTerm = treatment?.long_term ?? [];
+  const productChecks = treatment?.product_checks ?? [];
   const latest = checkIns[0];
   const reminder = detail.data?.follow_up_reminder;
   const date = dateDraft ?? reminder?.due_on ?? '';
@@ -163,16 +167,31 @@ export function DoctorCopilot({result, locale, visionAvailable, originalFile, or
       <h4>{t('Treatment guidance', 'প্রতিকারের নির্দেশনা')}</h4>
       {treatment ? <>
         <p>{treatment.summary}</p>
-        {treatment.products.length > 0 && <div className={styles.registry}>
-          <strong>{t('DAE-listed examples to discuss with your adviser', 'কৃষি কর্মকর্তার সঙ্গে আলোচনার জন্য ডিএইর তালিকার উদাহরণ')}</strong>
+        {shortTerm.length > 0 && <section className={styles.treatmentBlock}>
+          <h5>{t('Short-term advisory', 'স্বল্পমেয়াদি করণীয়')}</h5>
+          <ol className={styles.treatmentSteps}>{shortTerm.map(step => <li key={step}>{step}</li>)}</ol>
+        </section>}
+        {treatment.products.length > 0 && <section className={styles.registry}>
+          <h5>{t('DAE-listed examples to discuss with your adviser', 'কৃষি কর্মকর্তার সঙ্গে আলোচনার জন্য ডিএইর তালিকার উদাহরণ')}</h5>
           <ul>{treatment.products.map(product => <li key={product.registration}>
-            <span>{product.name}<small>{product.ingredient}</small></span>
-            <span className={styles.registration}>{product.registration}</span>
+            <div><strong>{product.name}</strong>
+              <small>{t('Active ingredient', 'সক্রিয় উপাদান')} · {product.ingredient}</small>
+            </div>
+            <span className={styles.registration}>{t('Registration', 'নিবন্ধন')} <strong>{product.registration}</strong></span>
+            {product.source_url && <a href={product.source_url} target="_blank" rel="noreferrer"
+              aria-label={t(`View registration for ${product.name}`, `${product.name}-এর নিবন্ধন দেখুন`)}>
+              {t('View registration', 'নিবন্ধন দেখুন')}
+            </a>}
           </li>)}</ul>
-        </div>}
-        {treatment.steps.length > 0 && <ul className={styles.treatmentSteps}>
-          {treatment.steps.map(step => <li key={step}>{step}</li>)}
-        </ul>}
+        </section>}
+        {productChecks.length > 0 && <section className={styles.treatmentBlock}>
+          <h5>{t('Before using a pesticide', 'বালাইনাশক ব্যবহারের আগে')}</h5>
+          <ul className={styles.treatmentSteps}>{productChecks.map(step => <li key={step}>{step}</li>)}</ul>
+        </section>}
+        {longTerm.length > 0 && <section className={styles.treatmentBlock}>
+          <h5>{t('Long-term advisory', 'দীর্ঘমেয়াদি করণীয়')}</h5>
+          <ul className={styles.treatmentSteps}>{longTerm.map(step => <li key={step}>{step}</li>)}</ul>
+        </section>}
         {treatment.sources.length > 0 && <div className={styles.treatmentSources}>
           {treatment.sources.map(source => <a key={source.url} href={source.url} target="_blank" rel="noreferrer">
             {source.label}

@@ -94,7 +94,10 @@ export type DoctorTreatment = {
   status: 'registry_reference' | 'field_management' | 'nonchemical' | 'storage' | 'monitor' | 'uncertain';
   summary: string;
   steps: string[];
-  products: {name: string; ingredient: string; registration: string}[];
+  short_term?: string[];
+  long_term?: string[];
+  product_checks?: string[];
+  products: {name: string; ingredient: string; registration: string; source_url?: string}[];
   sources: {label: string; url: string}[];
 };
 

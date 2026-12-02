@@ -1,6 +1,7 @@
 import pytest
 
 from app import farmer_chat as chat
+from app.doctor_treatment import guidance_for_screening
 from tests.test_doctor_vision import finding, provider, upload
 from tests.test_platform import client, session
 
@@ -21,6 +22,12 @@ def test_ai_screening_and_reopened_case_share_verified_product_reference(client,
     assert guidance['bn']['products'][0] == guidance['en']['products'][0]
     assert 'extension officer' in guidance['en']['summary']
     assert 'current Bangladesh label' in ' '.join(guidance['en']['steps'])
+    assert 'today' in ' '.join(guidance['en']['short_term'])
+    assert 'healthy transplants' in ' '.join(guidance['en']['long_term'])
+    assert guidance['bn']['short_term'] != guidance['en']['short_term']
+    checks = ' '.join(guidance['en']['product_checks'])
+    assert 'protective equipment' in checks and 're-enter' in checks and 'before harvesting' in checks
+    assert guidance['en']['products'][0]['source_url'] in {source['url'] for source in guidance['en']['sources']}
     assert 'g/L' not in str(guidance)
     path = '/api/v1/doctor/cases/' + screened['id']
     assert client.get(path).json()['treatment_guidance'] == guidance
@@ -39,6 +46,31 @@ def test_a_lookalike_a_mismatched_crop_or_produce_gets_no_product(client, sessio
     guidance = response.json()['treatment_guidance']['en']
     assert guidance['status'] == expected
     assert not guidance['products']
+    assert not guidance['product_checks']
+    assert guidance['short_term'] and guidance['long_term']
+    if expected == 'storage':
+        assert 'If harvested' in guidance['short_term'][0]
+        assert 'If still growing' in guidance['short_term'][1]
+
+
+@pytest.mark.parametrize(('crop', 'condition', 'status', 'first_action', 'first_option'), [
+    ('potato', 'Early_blight', 'registry_reference', 'spots with rings', 'AP-965'),
+    ('potato', 'Late_blight', 'registry_reference', 'damp, shaded', 'AP-2534'),
+    ('tomato', 'Leaf_Mold', 'field_management', 'olive-brown', None),
+    ('tomato', 'Septoria_leaf_spot', 'field_management', 'pale-centered', None),
+    ('tomato', 'Bacterial_spot', 'field_management', 'fresh spots', None),
+    ('tomato', 'healthy', 'monitor', 'Compare several plants', None),
+])
+def test_local_leaf_results_have_crop_specific_advisory(crop, condition, status, first_action, first_option):
+    result = {'crop': crop, 'classification': {'top_label': f'{crop}___{condition}', 'abstained': False}}
+    guidance = guidance_for_screening(result, 'en')
+    assert guidance['status'] == status
+    assert first_action in guidance['short_term'][0]
+    assert guidance['long_term']
+    if first_option:
+        assert guidance['products'][0]['registration'] == first_option
+    else:
+        assert guidance['products'] == []
 
 
 def test_farmer_chat_uses_cited_treatment_references_instead_of_a_model_guess(monkeypatch):

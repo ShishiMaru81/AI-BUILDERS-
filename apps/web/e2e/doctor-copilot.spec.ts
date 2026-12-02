@@ -59,15 +59,19 @@ test('the copilot keeps a check-in and a plot reminder across reloads on mobile'
   expect(removed.ok()).toBeTruthy();
 });
 
-test('a supported screening shows the referenced fungicide and opens case-scoped treatment chat', async ({page, request}) => {
+test('a supported screening shows timed advice, label checks and case-scoped treatment chat', async ({page, request}) => {
   const session = await (await request.post(api + '/auth/demo', {data: {}})).json();
   await page.addInitScript(token => localStorage.setItem('agrosphere-token', token), session.token);
   const id = 'saved-treatment-screening';
   const treatment = {
     status: 'registry_reference',
     summary: 'The photo suggests late blight. Ask a local agricultural extension officer to confirm it before choosing a treatment.',
-    steps: ['Verify the current Bangladesh label for the crop and disease.'],
-    products: [{name:'Revus 250 SC', ingredient:'Mandipropamid', registration:'AP-2534'}],
+    steps: ['Mark the affected plants and check nearby rows.'],
+    short_term: ['Mark the affected plants and check nearby rows.'],
+    long_term: ['Use disease-free seed tubers next season.'],
+    product_checks: ['Check the harvest waiting period on the current label.'],
+    products: [{name:'Revus 250 SC', ingredient:'Mandipropamid', registration:'AP-2534',
+      source_url:'https://example.test/registrations/AP-2534'}],
     sources: [{label:'DAE pesticide directory', url:'https://prism.dae.gov.bd/pesticide-list'}],
   };
   await page.route('**/doctor/cases/' + id, route => route.fulfill({json: {
@@ -83,9 +87,17 @@ test('a supported screening shows the referenced fungicide and opens case-scoped
   await page.goto('/en/agrodoctor/' + id);
   const copilot = page.getByRole('region', {name:'AgroDoctor Follow-up Copilot'});
   await expect(copilot.getByRole('heading', {name:'Treatment guidance'})).toBeVisible();
+  await expect(copilot.getByRole('heading', {name:'Short-term advisory'})).toBeVisible();
+  await expect(copilot.getByRole('heading', {name:'Long-term advisory'})).toBeVisible();
+  await expect(copilot.getByText('Mark the affected plants and check nearby rows.', {exact:true})).toHaveCount(1);
+  await expect(copilot.getByText('Use disease-free seed tubers next season.')).toBeVisible();
+  await expect(copilot.getByText('Check the harvest waiting period on the current label.')).toBeVisible();
   await expect(copilot.getByText('Revus 250 SC', {exact:false})).toBeVisible();
   await expect(copilot.getByText('AP-2534', {exact:true})).toBeVisible();
+  await expect(copilot.getByRole('link', {name:'View registration for Revus 250 SC'})).toHaveAttribute('href', 'https://example.test/registrations/AP-2534');
   await expect(copilot.getByRole('link', {name:'DAE pesticide directory'})).toHaveAttribute('href', 'https://prism.dae.gov.bd/pesticide-list');
+  await expect(page.getByText('test-vision', {exact:true})).toHaveCount(0);
+  await expect(page.getByText('More checks from the photo', {exact:true})).toBeVisible();
   await copilot.getByRole('button', {name:'Ask about treatment'}).click();
   await expect(page.getByRole('dialog', {name:'Farmer chat'}).getByRole('textbox', {name:'Your question'}))
     .toHaveValue(/treatment options.*saved crop screening/);

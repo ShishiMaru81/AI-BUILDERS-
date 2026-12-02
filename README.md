@@ -30,9 +30,9 @@ AgroSphere is a bilingual farm workspace for Bangladesh. Farmers can screen crop
 
 1. Open **AgroDoctor AI**, select the crop and upload a photo. Save the screening to a plot to keep a dated record.
 2. Open **Follow-up Copilot** in the result or reopen the case from history. Use **Compare photos** to review a second view on compatible vision screenings, **Check-in** to log changes and **Reminder** to schedule the next inspection in Farm tools.
-3. Open **Treatment** to see field checks and any reviewed product references. Choose **Ask about treatment** to open Farmer Chat with the saved case in context.
+3. Review **Treatment** for actions to take now and practices for the rest of the crop cycle. Choose **Ask about treatment** to open Farmer Chat with the saved case in context.
 
-The Treatment tab shows examples from the Bangladesh Department of Agricultural Extension register for supported tomato early blight, tomato late blight and potato late blight matches. Uncertain screenings get scouting steps, and harvested produce gets handling guidance. Confirm the photo finding with an agricultural extension officer and check the current product label for approved uses, dosage and the waiting period before harvest. [Treatment guidance](docs/agrodoctor-multicrop.md#treatment-guidance) · [DAE pesticide directory](https://prism.dae.gov.bd/pesticide-list)
+The Treatment tab shows registered product examples for supported early and late blight matches in tomato and potato. Each example includes the active ingredient, registration number and source. Check the finding with an agricultural extension officer and verify the exact current label for approved use, dosage, protective equipment, re-entry and the wait before harvest. Uncertain screenings get scouting steps, and harvested produce gets handling guidance. [Treatment guidance](docs/agrodoctor-multicrop.md#treatment-guidance) · [DAE pesticide directory](https://prism.dae.gov.bd/pesticide-list)
 
 The screenshot shows the Treatment tab on a demo potato late blight case.
 

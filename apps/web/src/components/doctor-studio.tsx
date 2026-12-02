@@ -290,7 +290,6 @@ export function DoctorResult({result,locale='en',imgUrl,imgError,originalFile,or
    <details><summary>{t('More checks from the photo','ছবি অনুযায়ী আরও যা দেখবেন')}</summary>
     <ul>{result.advice.map((step,i)=><li key={i}>{step}</li>)}</ul></details>
    {potatoChecks}
-   <div className="model-evidence"><strong>{result.model.version}</strong><p>{t('Photo-based screening. An agricultural extension officer can help confirm the cause.','এটি ছবিভিত্তিক প্রাথমিক পরীক্ষা। কারণ নিশ্চিত করতে কৃষি কর্মকর্তার সহায়তা নিন।')}</p></div>
   </section>;
  }
  const {classification}=result;
