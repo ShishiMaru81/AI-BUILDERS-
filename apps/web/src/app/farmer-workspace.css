@@ -671,3 +671,18 @@ html.dark { color-scheme: dark; }
   .farm-top .farm-bell { display: none; }
   .farmer-shell .farm-workspace-main { padding-inline: 11px; }
 }
+
+.field-watch { display:grid; gap:16px; max-width:1100px; }
+.field-watch > .panel { margin:0; min-width:0; }
+.field-watch .farm-page-heading p { margin:4px 0 0; }
+.field-watch .farm-page-heading > svg { color:var(--primary); }
+.field-watch .farm-page-heading h1, .field-watch-visual h2 { margin:0; }
+.field-watch-map { height:clamp(320px,52vh,580px); width:100%; border-radius:13px; overflow:hidden; border:1px solid var(--line); background:var(--mint); }
+.field-watch-map-fallback { padding:14px; background:var(--mint); border-radius:12px; }
+.field-watch-actions, .field-watch-layers { margin-block:12px; }
+.field-watch-layers [aria-pressed=true] { background:var(--mint); border-color:var(--primary); font-weight:700; }
+.field-watch-reports { margin:0; padding:0; list-style:none; }
+.field-watch-reports li { border-top:1px solid var(--line); padding:10px 0; }
+.field-watch-reports p { margin:3px 0 0; }
+.field-image-fallback img { display:block; image-rendering:pixelated; width:min(100%,32rem); height:auto; margin:12px 0; }
+.field-watch-source { margin:0; }

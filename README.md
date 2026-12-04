@@ -38,6 +38,19 @@ The screenshot shows the Treatment tab on a demo potato late blight case.
 
 ![AgroDoctor Follow-up Copilot showing a DAE registration reference, field checks, and adviser and Farmer Chat actions](docs/screenshots/agrodoctor-copilot.png)
 
+## Field Watch satellite monitoring
+
+In **Farms and plots**, open **Field Watch** beside a crop plot. Draw and save its boundary, then select **Enable monitoring**. The worker checks for real Sentinel‑2 captures, publishes a report every seven days, and flags meaningful vegetation drops for a field visit. Capture dates, cloud screening and same-pixel comparisons are visible in the app. [Implementation plan](docs/field-watch-plan.md)
+
+Docker Compose starts the satellite worker with the same database as the API. For a native installation, install the worker dependencies and run it from `apps/api` with the same `DATABASE_URL` as the API:
+
+```powershell
+..\..\.venv\Scripts\python.exe -m pip install -r requirements-field-watch.txt
+..\..\.venv\Scripts\python.exe -m app.field_watch_worker
+```
+
+To check one enabled field on demand, run `python -m app.field_watch_worker --once --plot PLOT_ID`. Add `--days 45` to look back further. The public Earth Search catalog and imagery require no keys. A hosted frontend needs an independently running worker against its backend database. [Element 84 Earth Search](https://github.com/Element84/earth-search)
+
 ## Run locally
 
 Use Python 3.12 or 3.13 and Node.js 22 or 24 with npm. Docker builds use Python 3.12 and Node.js 24. The native example below uses PowerShell and SQLite.

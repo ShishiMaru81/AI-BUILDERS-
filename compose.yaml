@@ -77,6 +77,16 @@ services:
     volumes: ["images:/app/storage"]
     depends_on:
       api: {condition: service_healthy}
+  field-watch-worker:
+    build:
+      context: .
+      dockerfile: deploy/api.Dockerfile
+      target: field-watch
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+psycopg://agrosphere:local_dev_password@db:5432/agrosphere
+    depends_on:
+      api: {condition: service_healthy}
 volumes:
   postgres:
   images:

@@ -37,6 +37,7 @@ from .market_auth import router as auth_router, AuthLimiter
 from .otp_auth import router as otp_router, demo_login_enabled, hosted_password_accounts_enabled, open_identity
 from .local_signup_inbox import LocalSignupInbox
 from .rescue import router as rescue_router
+from .field_watch import RECORD_KINDS as FIELD_WATCH_RECORDS, router as field_watch_router
 from .farm_tools import (
     RECORD_KINDS as FARM_TOOL_RECORDS,
     case_reminder,
@@ -122,7 +123,7 @@ app = FastAPI(title='ZYNTRIX AgroSphere AI', version=APP_VERSION, lifespan=lifes
 app.add_middleware(
     CORSMiddleware,
     allow_origins=os.getenv('CORS_ORIGINS', 'http://localhost:3000,http://127.0.0.1:3000').split(','),
-    allow_methods=['GET', 'POST', 'PATCH', 'DELETE'],
+    allow_methods=['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
     allow_headers=['Authorization', 'Content-Type', 'X-Device-Key', 'Idempotency-Key'],
     expose_headers=['Retry-After'],
 )
@@ -482,7 +483,7 @@ def _cascade_plot(db: DBSession, user: User, plot: Record) -> list[Path]:
     for case in list(records(db, user, 'case', plot_id)):
         files.extend(_delete_case_artifacts(db, user, case))
     for kind in ('weather', 'action', 'notification', 'feedback', 'comparison_scenario', 'comparison',
-                 'rescue_plan', 'farmer_chat', *FARM_TOOL_RECORDS):
+                 'rescue_plan', 'farmer_chat', *FARM_TOOL_RECORDS, *FIELD_WATCH_RECORDS):
         for r in list(records(db, user, kind, plot_id)):
             db.delete(r)
     for device in list(records(db, user, 'device', plot_id)):
@@ -2191,3 +2192,4 @@ from .market import router as market_router
 app.include_router(market_router)
 app.include_router(rescue_router)
 app.include_router(farm_tools_router)
+app.include_router(field_watch_router)

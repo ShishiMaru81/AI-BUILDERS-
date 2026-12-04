@@ -21,6 +21,12 @@ USER agrosphere
 EXPOSE 8000
 CMD ["sh","-c","alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
 
+FROM runtime AS field-watch
+USER root
+RUN pip install --no-cache-dir -r requirements-field-watch.txt
+USER agrosphere
+CMD ["python", "-m", "app.field_watch_worker"]
+
 FROM runtime AS hosted
 USER root
 COPY ml/artifacts/model.json /models/model.json

@@ -13,6 +13,7 @@ import {AgroRescue} from './agrorescue';
 import {FarmerChat} from './farmer-chat';
 import {DoctorStudio,CaseDetail,CaseList,CasePagination,useDoctorCapabilities,cropName} from './doctor-studio';
 import {FarmCreateForm} from './location-picker';
+import {FieldWatch} from './field-watch';
 import {FloodOutlook} from './flood-outlook';
 import {FarmTools, FarmToolsNotice} from './farm-tools';
 import {FarmHome} from './farm-home';
@@ -47,11 +48,14 @@ function App({locale,page}:{locale:'en'|'bn';page:string}){
  const [error,setError]=useState('');
  const [notice,setNotice]=useState('');
  const route=page==='landing'&&session?(user?.role==='customer'?'marketplace':'dashboard'):page;
- const active=route.split('/')[0];
+ const [active, fieldFarmId, farmSection, fieldPlotId, fieldSelection]=route.split('/');
+ const fieldWatch=active==='farms' && farmSection==='field-watch';
  const farmerTools=active==='farm-tools';
  const farmsQuery=useQuery({queryKey:['farms'],queryFn:()=>request<Farm[]>('/farms'),enabled:session});
  const farms=farmsQuery.data??[];
  const farm=farms.find(f=>f.id===plot?.farm_id);
+ const watchedFarm=fieldWatch ? farms.find(f=>f.id===fieldFarmId) : undefined;
+ const watchedPlot=fieldWatch ? plots.find(p=>p.id===fieldPlotId && p.farm_id===fieldFarmId) : undefined;
  const {data:capabilities}=useDoctorCapabilities();
  const caseQuery=useInfiniteQuery({
   queryKey:['cases',user?.id,plot?.id],initialPageParam:0,
@@ -104,7 +108,7 @@ function App({locale,page}:{locale:'en'|'bn';page:string}){
     {process.env.NEXT_PUBLIC_DEPLOYMENT_TIER==='free_demo'&&<div className="farm-message" role="note">
       <Info size={19} aria-hidden/><span>{t('Hosted demo photos and records may reset. Export important cases.','অনলাইন ডেমোর ছবি ও রেকর্ড মুছে যেতে পারে। প্রয়োজনীয় রেকর্ড ডাউনলোড করুন।')}</span>
     </div>}
-    {active!=='marketplace'&&!farmerHome&&<div className="farm-page-heading">
+    {active!=='marketplace'&&!farmerHome&&!fieldWatch&&<div className="farm-page-heading">
       <div><h1>{title}</h1>{intro&&<p>{intro}</p>}</div>
       {showPlot&&(active==='agrodoctor'&&plots.length?
        <details className="farm-switch-plot">
@@ -135,7 +139,15 @@ function App({locale,page}:{locale:'en'|'bn';page:string}){
       <button type="button" className="btn secondary" onClick={()=>void qc.invalidateQueries({queryKey:['plots']})}>{t('Retry','আবার চেষ্টা করুন')}</button></Panel>
    : <FarmPrices key={plot?.id??'no-plot'} locale={locale} plot={plot} cropName={plotCrop} demo={demo} farmer={farmer}/>)}
  {active==='action-center'&&<Panel><ActionList actions={actions} perform={perform} locale={locale}/></Panel>}
- {active==='farms'&&<Farms farms={farms} plots={plots} perform={perform} locale={locale}/>}
+ {active==='farms'&&(fieldWatch
+  ? !farmer ? <Panel><p>{t('Field Watch is available to farmer accounts.','জমির নজরদারি কৃষক অ্যাকাউন্টে পাওয়া যায়।')}</p></Panel>
+  : farmsQuery.isError || plotsFailed ? <Panel><p role="alert">{t('Could not load your farm and plot.','খামার ও জমি লোড করা যায়নি।')}</p>
+    <button className="btn secondary" onClick={()=>{void farmsQuery.refetch();void qc.invalidateQueries({queryKey:['plots']})}}>{t('Retry','আবার চেষ্টা করুন')}</button></Panel>
+  : farmsQuery.isPending || plotsLoading ? <p role="status">{t('Loading your plot…','জমির তথ্য লোড হচ্ছে…')}</p>
+  : watchedFarm && watchedPlot ? <FieldWatch key={watchedPlot.id+':'+(fieldSelection??'')} plot={watchedPlot} farm={watchedFarm}
+      locale={locale} userId={user!.id} selection={fieldSelection}/>
+  : <Panel><p>{t('Plot not found','জমি পাওয়া যায়নি')}</p><Link href={link('farms')}>{t('Back to farms and plots','খামার ও জমির তালিকায় ফিরুন')}</Link></Panel>
+  : <Farms farms={farms} plots={plots} perform={perform} locale={locale}/>)}
  {farmerTools&&user?.role==='farmer'&&<FarmTools key={plot?.id} locale={locale} plot={plot} userId={user.id} actions={actions}/>}
  {farmerTools&&user?.role!=='farmer'&&<Panel>{t('Farm tools are available to farmer accounts.','খামারের কাজ কৃষক অ্যাকাউন্টে পাওয়া যায়।')}</Panel>}
  {active==='dashboard'&&user?.role==='farmer'&&plot&&<FarmToolsNotice locale={locale} plotId={plot.id} userId={user.id}/>}
@@ -192,7 +204,8 @@ function Farms({farms,plots,perform,locale}:{farms:Farm[];plots:Plot[];perform:P
    <Badge>{farm.location_consent?t('Location saved','অবস্থান সংরক্ষিত'):t('District only','শুধু জেলা')}</Badge>
    {plots.filter(plot=>plot.farm_id===farm.id).map(plot=><div className="plot-row" key={plot.id}>
     <Leaf size={21} aria-hidden/><div><strong>{plot.name}</strong>
-    <small>{cropName(plot.crop,capabilities,locale)} · {plot.area_acres} {t('acres','একর')} · {locale==='bn'?(stages.find(entry=>entry[0]===plot.stage)?.[1]||plot.stage):plot.stage}</small></div>
+    <small>{cropName(plot.crop,capabilities,locale)} · {plot.area_acres} {t('acres','একর')} · {locale==='bn'?(stages.find(entry=>entry[0]===plot.stage)?.[1]||plot.stage):plot.stage}</small>
+    <Link className="text-link" href={'/'+locale+'/farms/'+farm.id+'/field-watch/'+plot.id}>{t('Field Watch','জমির নজরদারি')}</Link></div>
    </div>)}
   </Panel>)}</div>}
   <div className="two-grid">
@@ -221,7 +234,9 @@ function Farms({farms,plots,perform,locale}:{farms:Farm[];plots:Plot[];perform:P
 function HistoryView({cases,locale,perform}:{cases:Case[];locale:'en'|'bn';perform:Perform}) {
  const t=(en:string,bn:string)=>locale==='bn'?bn:en;
  const history=useQuery({queryKey:['history'],queryFn:()=>request<{id:string;event:string;created_at:string}[]>('/history')});
- const notifications=useQuery({queryKey:['notifications'],queryFn:()=>request<{id:string;title:string;read:boolean}[]>('/notifications')});
+ const notifications=useQuery({queryKey:['notifications'],queryFn:()=>request<(NotificationItem & {
+  farm_id?:string; field_watch_plot?:string; field_watch_observation?:string; field_watch_report?:string;
+ })[]>('/notifications')});
  return <>
   <Panel><h2>{t('Screening history','আগের ফসল পরীক্ষা')}</h2><CaseList cases={cases} locale={locale}/></Panel>
   <div className="two-grid">
@@ -229,7 +244,13 @@ function HistoryView({cases,locale,perform}:{cases:Case[];locale:'en'|'bn';perfo
     {notifications.isPending?<p role="status">{t('Loading notifications…','বার্তা লোড হচ্ছে…')}</p>:
      notifications.isError?<p role="alert">{t('Could not load notifications.','বার্তা লোড করা যায়নি।')}</p>:
      notifications.data.length?notifications.data.map(note=><div className="timeline-row" key={note.id}>
-      <Bell size={19} aria-hidden/><span>{note.title}</span>
+      <Bell size={19} aria-hidden/>{note.field_watch_plot && note.farm_id
+        ? <Link className="text-link" href={'/'+locale+'/farms/'+note.farm_id+'/field-watch/'+note.field_watch_plot+
+          '/'+(note.field_watch_observation ?? note.field_watch_report)}>
+          {note.field_watch_observation
+            ? t('Vegetation declined. Check the highlighted area.','গাছের সবুজভাব কমেছে। চিহ্নিত অংশটি পরীক্ষা করুন।')
+            : t('Weekly Field Watch report','জমির সাপ্তাহিক প্রতিবেদন')}
+        </Link> : <span>{note.title}</span>}
       <button className="text-link" disabled={note.read} onClick={()=>perform(()=>request(`/notifications/${note.id}`,{method:'PATCH'}),t('Marked read','পঠিত হিসেবে রাখা হয়েছে'))}>
        {note.read?t('Read','পঠিত'):t('Mark read','পঠিত করুন')}</button>
      </div>):<p>{t('No notifications yet.','এখন কোনো বার্তা নেই।')}</p>}

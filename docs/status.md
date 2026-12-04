@@ -1,3 +1,9 @@
+## Field Watch satellite monitoring · 4 December 2026
+
+The worker uses the public Earth Search Sentinel‑2 Collection 1 Level‑2A archive. Natural color and NDVI come from the same catalog item. The worker clips imagery to a stable 10 m plot grid, masks cloud and shadow classes, and compares the median change on pixels usable on both dates. Reports retain the most recent clear capture date when a week has no usable image. Monitoring is opt-in and a boundary edit starts a new comparison series. Imagery and reports are stored privately with the plot.
+
+Default thresholds are nine usable interior pixels, 70% usable coverage and a 0.10 NDVI drop. Comparisons use captures two to 21 days apart. Small and narrow plots may have insufficient coverage. The decline threshold is a provisional scouting rule and has yet to be field-validated. Local cloud conditions and provider availability determine how often a clear capture arrives. Weekly reports reflect the usable imagery available at the time they are generated. [Earth Search Sentinel‑2 Collection 1](https://github.com/Element84/earth-search/blob/main/docs/collections/sentinel-2-l2a.md)
+
 ## AgroDoctor short- and long-term advice · 2 December 2026
 
 AgroDoctor removed the model footer from cloud results and opens the Treatment tab for supported findings. Treatment and saved-case Farmer Chat now share bilingual plans with immediate field actions and longer-term prevention. Reviewed entries from the DAE register provide crop- and disease-specific blight examples with label checks. Uncertain screenings receive field checks, and harvested produce receives handling guidance.

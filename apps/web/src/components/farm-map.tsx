@@ -2,6 +2,9 @@
 import {useEffect,useRef,useState} from 'react';
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
+export function farmMapStyle():maplibregl.StyleSpecification {
+ return {version:8,sources:{osm:{type:'raster',tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],tileSize:256,attribution:'© OpenStreetMap contributors'}},layers:[{id:'osm',type:'raster',source:'osm'}]};
+}
 type Props={lat:number;lon:number;demo:boolean;onSelect?:(lat:number,lon:number)=>void};
 export default function FarmMap({lat,lon,demo,onSelect}:Props){
  const ref=useRef<HTMLDivElement>(null);
@@ -20,7 +23,7 @@ export default function FarmMap({lat,lon,demo,onSelect}:Props){
   }catch{/* ignore if URL resolution fails in SSR contexts */}
   let map:maplibregl.Map;
   try{
-   map=new maplibregl.Map({container:ref.current,style:{version:8,sources:{osm:{type:'raster',tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],tileSize:256,attribution:'© OpenStreetMap contributors'}},layers:[{id:'osm',type:'raster',source:'osm'}]},center:[initial.current.lon,initial.current.lat],zoom:10});
+   map=new maplibregl.Map({container:ref.current,style:farmMapStyle(),center:[initial.current.lon,initial.current.lat],zoom:10});
    mapRef.current=map;
    map.on('error',(e)=>{console.error('[FarmMap]',e.error?.message||e);setMapError('Map tiles unavailable. Use area search or coordinates below.');});
    const marker=new maplibregl.Marker({color:'#0f6a47',draggable:editable}).setLngLat([initial.current.lon,initial.current.lat]).addTo(map);
