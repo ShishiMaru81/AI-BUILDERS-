@@ -2,7 +2,7 @@
 
 AgroSphere is a bilingual farm workspace for Bangladesh. Farmers can screen crop photos, prepare for heavy rain, compare selling options and manage their farm records in English or Bangla.
 
-![AgroSphere demo dashboard with a Gazipur farm, crop screening and marketplace shortcuts](docs/screenshots/farm-overview.png)
+![Current AgroSphere dashboard showing a Gazipur demo plot, crop screening, and shortcuts for rain, prices and farm records](docs/screenshots/farm-overview.jpg)
 
 ## What you can do
 
@@ -17,6 +17,10 @@ AgroSphere is a bilingual farm workspace for Bangladesh. Farmers can screen crop
 | **Admin console** | Manage account status, seller verification, listings, orders, auctions, reports and marketplace policies. Review the audit trail, aggregate farm activity and model availability. [Admin provisioning](docs/marketplace.md#roles-and-authentication) |
 
 ## Screenshots
+
+**Sign in** using an email address or a Bangladesh mobile number.
+
+![AgroSphere sign-in page with a shared email or phone number field and an option to explore a demo farm](docs/screenshots/account-sign-in.jpg)
 
 **Farmer Chat** showing a rice-blast scouting reference from the Bangladesh Rice Research Institute.
 
