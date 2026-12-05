@@ -5,7 +5,11 @@ const API = (process.env.E2E_API_URL || process.env.AGROSPHERE_API_URL || 'http:
 const WEB=process.env.E2E_BASE_URL||process.env.PLAYWRIGHT_BASE_URL||'http://127.0.0.1:3300';
 test.use({baseURL:WEB});
 async function account(request: APIRequestContext, role: 'farmer'|'customer') {
-  const response = await request.post(API+'/auth/register', {data:{name:`Market ${role}`,email:`market-${role}-${crypto.randomUUID()}@example.test`,password:'Market-test-8274!',role}});
+  const response = await request.post(API+'/auth/signup', {data:{
+    contact: `market-${role}-${crypto.randomUUID()}@example.test`,
+    profile: {name:`Market ${role}`, age:30, gender:'skip', national_id:'1234567890',
+      address:'Marketplace test address', password:'Market-test-8274!', confirm_password:'Market-test-8274!', role},
+  }});
   expect(response.ok(), await response.text()).toBeTruthy();
   return response.json() as Promise<{token:string;user:{id:string;email:string}}>;
 }
@@ -22,8 +26,7 @@ test('Password sign-in opens the farmer workspace and marketplace actions match 
   const farmer=await account(request,'farmer');
   await page.goto('/en');
   await expect(page.getByRole('heading',{name:'Sign in to AgroSphere'})).toBeVisible();
-  await page.getByLabel('Account contact').selectOption('email');
-  await page.getByLabel('Email address').fill(farmer.user.email);
+  await page.getByLabel('Email or phone number').fill(farmer.user.email);
   await page.getByLabel('Password',{exact:true}).fill('Market-test-8274!');
   await page.locator('form').getByRole('button',{name:'Sign in',exact:true}).click();
   await expect(page).toHaveURL(/\/en\/dashboard$/);

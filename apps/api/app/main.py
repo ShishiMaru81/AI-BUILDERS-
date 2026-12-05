@@ -31,6 +31,7 @@ from sqlalchemy.orm import Session as DBSession
 
 from . import image_storage_root, public_demo_enabled
 from .identity import require_user, user_view
+from .account_profile import router as account_profile_router
 from .admin_console import router as admin_console_router
 from .market_privacy import owner_export as market_owner_export, erase_account as erase_market_account
 from .market_auth import router as auth_router, AuthLimiter
@@ -645,7 +646,8 @@ async def validation_error(request: Request, error: RequestValidationError):
     if request.url.path.rstrip('/') == '/api/v1/auth/admin/login':
         return JSONResponse(status_code=422, content={'message': 'Enter a valid email address and password.'},
                             headers={'Cache-Control': 'no-store'})
-    if request.url.path in {'/api/v1/auth/otp/start', '/api/v1/auth/otp/verify', '/api/v1/auth/password', '/api/v1/auth/signup'}:
+    if request.url.path in {'/api/v1/auth/otp/start', '/api/v1/auth/otp/verify', '/api/v1/auth/password',
+                           '/api/v1/auth/signup', '/api/v1/me/profile'}:
         first = error.errors()[0]
         field = first['loc'][-1]
         return JSONResponse(status_code=422, content={'message': f"{field}: {first['msg']}"},
@@ -2187,6 +2189,7 @@ def confirm_chat_note(id: str, body: farmer_chat.SaveNote, user: Farmer):
 app.include_router(auth_router)
 app.include_router(admin_console_router)
 app.include_router(otp_router)
+app.include_router(account_profile_router)
 
 from .market import router as market_router
 app.include_router(market_router)

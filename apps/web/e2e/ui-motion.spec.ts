@@ -27,9 +27,15 @@ test('the account headline rises phrase by phrase and stays readable in reduced 
   const modes=page.getByRole('group',{name:'Account options'});
   await modes.getByRole('button',{name:'Sign up',exact:true}).click();
   await expect(modes.getByRole('button',{name:'Sign up',exact:true})).toHaveAttribute('aria-pressed','true');
-  await expect(art).toHaveCSS('background-image',coverImage);
+  const dialog = page.getByRole('dialog', {name:'Create your account'});
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toHaveCSS('animation-name', /signup-arrive/);
+  await expect(art).toHaveCount(0);
   await expect(page.getByRole('textbox',{name:'Full name'})).toBeVisible();
-  await modes.getByRole('button',{name:'Sign in',exact:true}).click();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(modes.getByRole('button',{name:'Sign up',exact:true})).toBeFocused();
+  await expect(art).toHaveCSS('background-image',coverImage);
   await expect(page.getByRole('textbox',{name:'Full name'})).toHaveCount(0);
 
   await page.setViewportSize({width:375,height:812});
@@ -45,6 +51,9 @@ test('the account headline rises phrase by phrase and stays readable in reduced 
   await expect(bengaliPhrases.last()).toHaveCSS('transform','none');
   const signup=page.getByRole('button',{name:'অ্যাকাউন্ট খুলুন',exact:true});
   await signup.click();
+  await expect(page.getByRole('dialog')).toHaveCSS('animation-name','none');
+  await expect(art).toHaveCount(0);
+  await page.getByLabel('লিঙ্গ').selectOption({label:'বলতে চাই না'});
   await expect(page.getByRole('heading',{name:'অ্যাকাউন্ট তৈরি করুন'})).toHaveCSS('animation-name','none');
   await expect(page.getByRole('textbox',{name:'পুরো নাম'})).toBeVisible();
   const dimensions=await page.evaluate(()=>({

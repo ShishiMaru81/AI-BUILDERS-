@@ -29,7 +29,7 @@ export type User = {
   email?: string|null;
   phone?: string|null;
   age?: number|null;
-  gender?: 'male'|'female'|null;
+  gender?: 'male'|'female'|'skip'|null;
   has_signup_photo?: boolean;
   is_active?: boolean;
   preferences: Preferences;

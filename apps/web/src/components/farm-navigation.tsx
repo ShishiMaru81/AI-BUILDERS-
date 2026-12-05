@@ -76,10 +76,10 @@ function ProfileAvatar({url,alt=''}:{url?:string;alt?:string}) {
   </span>;
 }
 
-function WorkspaceProfile({locale,farmer,onNavigate}:{locale:Locale;farmer:boolean;onNavigate?:()=>void}) {
+function WorkspaceProfile({locale,onNavigate}:{locale:Locale;onNavigate?:()=>void}) {
   const {user, signupPhotoUrl} = useSession();
   if (!user) return null;
-  return <Link className={profileStyles.profile} href={`/${locale}/${farmer?'settings':'marketplace/account'}`} onClick={onNavigate}>
+  return <Link className={profileStyles.profile} href={`/${locale}/settings/profile`} onClick={onNavigate}>
     <ProfileAvatar url={signupPhotoUrl} alt={label(['Your profile photo','আপনার প্রোফাইলের ছবি'],locale)}/>
     <span className={profileStyles.identity}>
       <strong>{user.name}</strong>
@@ -105,7 +105,7 @@ export function WorkspaceRail({locale,route,farmer}:Pick<Props,'locale'|'route'|
     <a href="tel:16123" className="farm-rail-help"><Phone size={17} aria-hidden/>
       <span>{label(['Agriculture helpline','কৃষি কল সেন্টার'],locale)}<b>16123</b></span>
     </a>
-    <WorkspaceProfile locale={locale} farmer={farmer}/>
+    <WorkspaceProfile locale={locale}/>
   </aside>;
 }
 
@@ -162,7 +162,7 @@ function WorkspaceMore({locale,route,farmer,dark,onTheme}:Pick<Props,'locale'|'r
             <X size={23} aria-hidden/>
           </button>
         </header>
-        <WorkspaceProfile locale={locale} farmer={farmer} onNavigate={close}/>
+        <WorkspaceProfile locale={locale} onNavigate={close}/>
         <nav aria-label={label(['Other destinations','অন্যান্য পাতা'],locale)}>
           <NavLink entry={farmer?farmLinks[4]:shopLinks[3]} locale={locale} route={route} onNavigate={close}/>
           {farmer&&groups.map(group=><section key={group.heading[0]}>

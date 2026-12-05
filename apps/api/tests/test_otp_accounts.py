@@ -54,10 +54,17 @@ def test_hosted_accounts_require_opt_in_and_support_both_signup_paths(client, mo
     monkeypatch.setenv('ENABLE_SMS_VERIFICATION', '0')
     monkeypatch.setenv('AUTH_EMAIL_PROVIDER', 'disabled')
     assert client.get('/api/v1/auth/options').json()['signup'] is True
-    direct = client.post('/api/v1/auth/signup', json=body | {'contact': '+৮৮০১৭১২৩৪৫৬৭৯'})
+    no_photo = {key: value for key, value in profile.items() if key != 'photo_base64'}
+    direct = client.post('/api/v1/auth/signup', json=body | {
+        'contact': '+৮৮০১৭১২৩৪৫৬৭৯', 'profile': no_photo | {'gender': 'skip'},
+    })
     assert direct.status_code == 200, direct.text
     direct_headers = {'Authorization': 'Bearer ' + direct.json()['token']}
-    assert client.get('/api/v1/me', headers=direct_headers).json()['phone'] == '+8801712345679'
+    direct_account = client.get('/api/v1/me', headers=direct_headers).json()
+    assert direct_account['phone'] == '+8801712345679'
+    assert direct_account['gender'] == 'skip'
+    assert direct_account['has_signup_photo'] is False
+    assert client.get('/api/v1/me/signup-photo', headers=direct_headers).status_code == 404
     monkeypatch.setenv('AUTH_EMAIL_PROVIDER', 'twilio')
     sid = 'VE' + 'f' * 32
     monkeypatch.setattr(otp_auth, 'send_limit', otp_auth.AuthLimiter())
@@ -82,6 +89,41 @@ def test_hosted_accounts_require_opt_in_and_support_both_signup_paths(client, mo
     assert own['id'] == signup.json()['user']['id'] and own['role'] == 'farmer'
     assert 'national_id' not in own and 'permanent_address' not in own
     assert client.get('/api/v1/me/signup-photo', headers=headers).status_code == 200
+
+
+def test_owner_can_update_details_and_manage_optional_profile_photo(client, monkeypatch):
+    monkeypatch.setenv('SIGNUP_DATA_KEY', Fernet.generate_key().decode())
+    first = client.post('/api/v1/auth/demo', json={'name': 'Original Grower'}).json()
+    second = client.post('/api/v1/auth/demo', json={'name': 'Other Grower'}).json()
+    headers = {'Authorization': 'Bearer ' + first['token']}
+    other_headers = {'Authorization': 'Bearer ' + second['token']}
+    assert client.get('/api/v1/me/profile').status_code == 401
+    assert client.get('/api/v1/me/profile', headers=headers).json()['has_signup_photo'] is False
+    data = {
+        'name': '  Edited Grower ', 'age': 31, 'gender': 'female', 'address': 'Edited farm address',
+        'national_id': '১২৩৪৫৬৭৮৯০', 'photo_base64': base64.b64encode(picture()).decode(),
+    }
+    update = client.patch('/api/v1/me/profile', json=data, headers=headers)
+    assert update.status_code == 200, update.text
+    assert 'no-store' in update.headers['Cache-Control']
+    assert update.json() == {
+        'id': first['user_id'], 'name': 'Edited Grower', 'age': 31, 'gender': 'female',
+        'address': 'Edited farm address', 'has_national_id': True, 'has_signup_photo': True,
+    }
+    image = client.get('/api/v1/me/signup-photo', headers=headers)
+    assert image.status_code == 200 and image.headers['content-type'] == 'image/jpeg'
+    assert client.get('/api/v1/me/signup-photo', headers=other_headers).status_code == 404
+    assert client.get('/api/v1/me/profile', headers=other_headers).json()['name'] == 'Other Grower'
+    assert client.get('/api/v1/me', headers=headers).json()['name'] == 'Edited Grower'
+    assert client.patch('/api/v1/me/profile', json={'name': 'Edited Grower', 'role': 'admin'}, headers=headers).status_code == 422
+    bad = client.patch('/api/v1/me/profile', json={'name': 'Wrong', 'photo_base64': 'not an image'}, headers=headers)
+    assert bad.status_code == 422
+    assert client.get('/api/v1/me/signup-photo', headers=headers).content == image.content
+    keep = client.patch('/api/v1/me/profile', json={'name': 'Updated Grower'}, headers=headers).json()
+    assert keep['has_signup_photo'] and keep['has_national_id'] and keep['address'] == data['address']
+    remove = client.patch('/api/v1/me/profile', json={'name': 'Updated Grower', 'photo_base64': None}, headers=headers)
+    assert remove.status_code == 200 and remove.json()['has_signup_photo'] is False
+    assert client.get('/api/v1/me/signup-photo', headers=headers).status_code == 404
 
 
 def test_account_sid_and_auth_token_can_send_verification(client, monkeypatch):

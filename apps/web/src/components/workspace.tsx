@@ -8,6 +8,7 @@ import {request,download,formatTime} from '@/lib/api';
 import type {Farm,Plot,Action,Case,Model,Meta,Device,NotificationItem,PaginatedCases,User} from '@/lib/types';
 import {Marketplace} from './marketplace';
 import {AccountAccess} from './account-access';
+import {ProfileEditor} from './profile-editor';
 import {AdminConsole} from './admin-console';
 import {AgroRescue} from './agrorescue';
 import {FarmerChat} from './farmer-chat';
@@ -154,7 +155,10 @@ function App({locale,page}:{locale:'en'|'bn';page:string}){
  {active==='history'&&<><HistoryView cases={cases} locale={locale} perform={perform}/><CasePagination total={casesTotal} shown={cases.length} hasMore={casesHasMore} pending={casesFetching} onLoadMore={onLoadMore}/>{caseQuery.error&&<p className="error" role="alert">{caseQuery.error.message}</p>}</>}
  {active==='transparency'&&<Transparency model={model}/>}
  {active==='devices'&&<Devices plot={plot} perform={perform}/>}
- {active==='settings'&&<SettingsView locale={locale} dark={dark} setDark={setDarkLocal} user={user} perform={perform}/>}
+ {active==='settings'&&(fieldFarmId==='profile'&&user
+  ? <ProfileEditor key={user.id} locale={locale} userId={user.id}/>
+  : <><Link className="btn secondary" href={link('settings/profile')}>{t('Edit profile','প্রোফাইল বদলান')}</Link>
+    <SettingsView locale={locale} dark={dark} setDark={setDarkLocal} user={user} perform={perform}/></>)}
     </main>
   </div>
   <WorkspaceDock locale={locale} route={route} farmer={farmer}/>

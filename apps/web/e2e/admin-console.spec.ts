@@ -13,13 +13,15 @@ test('sign-up links to a separate admin sign-in and a farmer session stays outsi
     const path = new URL(route.request().url()).pathname;
     if (path === '/api/v1/auth/admin/login') return route.fulfill({status:401, json:{message:'Invalid administrator email or password'}});
     if (path === '/api/v1/me') return route.fulfill({json:{id:'farmer', name:'Demo farmer', role:'farmer', preferences:{theme:'light'}}});
-    if (path === '/api/v1/auth/options') return route.fulfill({json:{signup:true,demo:true}});
+    if (path === '/api/v1/auth/options') return route.fulfill({json:{signup:true,demo:true,password_login:true}});
     if (path.startsWith('/api/v1/admin/')) protectedRequests.push(path);
     return route.fulfill({json:[]});
   });
   await page.goto('/en');
   await page.getByRole('button', {name:'Sign up', exact:true}).click();
-  await expect(page.getByLabel('Account type').locator('option')).toHaveCount(2);
+  const types=page.getByRole('group',{name:'Account type'});
+  await expect(types.getByRole('radio')).toHaveCount(2);
+  await expect(types.getByRole('radio',{name:'Farmer'})).toBeChecked();
   await page.getByRole('link', {name:'Admin sign in'}).click();
   await expect(page).toHaveURL(/\/en\/admin$/);
   await expect(page.getByRole('heading', {name:'Admin sign in'})).toBeVisible();

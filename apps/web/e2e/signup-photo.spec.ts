@@ -48,3 +48,43 @@ test('a signed-in grower sees their private profile photo on desktop and phone',
   await expect(sheet.getByRole('img',{name:'Your profile photo'})).toHaveCount(0);
   await expect.poll(()=>page.evaluate(url=>fetch(url!).then(()=>false,()=>true),photoUrl)).toBe(true);
 });
+
+test('the profile editor saves details, adds and replaces a photo, then removes it', async ({page, request}) => {
+  const api = process.env.E2E_API_URL || 'http://127.0.0.1:8333/api/v1';
+  const demo = await request.post(api + '/auth/demo', {data: {name: 'Profile QA'}});
+  expect(demo.ok()).toBeTruthy();
+  const {token} = await demo.json();
+  const headers = {Authorization: 'Bearer ' + token};
+  await page.addInitScript(value => localStorage.setItem('agrosphere-token',value), token);
+  try {
+    await page.setViewportSize({width:1280,height:800});
+    await page.goto('/en/dashboard');
+    await page.locator('.farm-rail').getByRole('link',{name:/Profile QA/}).click();
+    await expect(page).toHaveURL(/settings\/profile$/);
+    const editor = page.getByRole('region',{name:'Edit profile'});
+    await editor.getByLabel('Full name').fill('Updated Grower');
+    await editor.getByLabel('Age',{exact:true}).fill('32');
+    await editor.getByLabel('Address',{exact:true}).fill('Updated sample address');
+    const picker = editor.getByLabel('Profile photo (optional)',{exact:true});
+    await picker.setInputFiles('public/crops/tomato.jpg');
+    await editor.getByRole('button',{name:'Save profile'}).click();
+    await expect(editor.getByRole('status')).toContainText('Profile saved');
+    const rail = page.locator('.farm-rail');
+    const avatar = rail.getByRole('img',{name:'Your profile photo'});
+    await expect(rail.getByRole('link',{name:/Updated Grower/})).toBeVisible();
+    await expect(avatar).toHaveAttribute('src',/^blob:/);
+    const first = await avatar.getAttribute('src');
+    await picker.setInputFiles('public/crops/potato.jpg');
+    await editor.getByRole('button',{name:'Save profile'}).click();
+    await expect(avatar).toHaveAttribute('src',/^blob:/);
+    await expect(avatar).not.toHaveAttribute('src',first!);
+    await page.reload();
+    await expect(editor.getByRole('textbox',{name:'Address',exact:true})).toHaveValue('Updated sample address');
+    await editor.getByLabel('Remove current photo').check();
+    await editor.getByRole('button',{name:'Save profile'}).click();
+    await expect(editor.getByRole('status')).toContainText('Profile saved');
+    await expect(avatar).toHaveCount(0);
+  } finally {
+    await request.delete(api+'/me',{headers});
+  }
+});

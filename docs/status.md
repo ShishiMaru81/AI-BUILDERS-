@@ -1,3 +1,10 @@
+## Sign-in, signup, and profile editing · 5 December 2026
+
+Signup allows users to skip the profile photo. Account owners can edit their name, age, gender, address and national ID and add, replace or remove their photo from My account. Profile images are re-encoded without metadata and stored with the existing encrypted signup data. The profile endpoint never returns the national ID value. Sign-in contact and password remain account credentials, with account role managed separately.
+
+Sign-in and signup accept an email or a Bangladesh mobile number in one field. Signup uses Farmer and Customer radio choices and checks password confirmation while typing.
+
+
 ## Field Watch satellite monitoring · 4 December 2026
 
 The worker uses the public Earth Search Sentinel‑2 Collection 1 Level‑2A archive. Natural color and NDVI come from the same catalog item. The worker clips imagery to a stable 10 m plot grid, masks cloud and shadow classes, and compares the median change on pixels usable on both dates. Reports retain the most recent clear capture date when a week has no usable image. Monitoring is opt-in and a boundary edit starts a new comparison series. Imagery and reports are stored privately with the plot.

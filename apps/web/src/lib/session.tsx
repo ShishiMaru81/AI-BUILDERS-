@@ -24,6 +24,7 @@ type SessionContextValue = {
   dark: boolean;
   setDarkLocal: (value: boolean) => void;
   applyPreferences: (prefs: Preferences) => void;
+  applyProfile: (details: Pick<User, 'id' | 'name' | 'age' | 'gender' | 'has_signup_photo'>, photoChanged: boolean) => void;
 };
 
 const SessionContext = createContext<SessionContextValue | null>(null);
@@ -54,7 +55,8 @@ export function SessionProvider({
   const [state, setState] = useState<SessionState>(token ? 'checking' : 'anonymous');
   const [user, setUser] = useState<User | null>(null);
   const [photoSession, setPhotoSession] = useState('');
-  const [signupPhoto, setSignupPhoto] = useState<{token: string; url: string}>();
+  const [signupPhoto, setSignupPhoto] = useState<{token: string; url: string; revision: number}>();
+  const [photoRevision, setPhotoRevision] = useState(0);
   const [serviceError, setServiceError] = useState('');
   const [selectedPlotId, setSelectedPlotIdState] = useState('');
   const browserDark = useSyncExternalStore(subscribeBrowserTheme, readBrowserDark, () => null);
@@ -129,6 +131,14 @@ export function SessionProvider({
   }, [token, refreshSession]);
 
   const activePhotoSession = photoSession === token ? token : '';
+  const applyProfile = useCallback((details: Pick<User, 'id' | 'name' | 'age' | 'gender' | 'has_signup_photo'>, photoChanged: boolean) => {
+    if (!token || getSessionToken() !== token) return;
+    setUser(prev => prev?.id === details.id ? {
+      ...prev, name: details.name, age: details.age, gender: details.gender, has_signup_photo: details.has_signup_photo,
+    } : prev);
+    setPhotoSession(details.has_signup_photo ? token : '');
+    if (photoChanged) setPhotoRevision(revision => revision + 1);
+  }, [token]);
   useEffect(() => {
     if (!activePhotoSession) return;
     const controller = new AbortController();
@@ -143,16 +153,16 @@ export function SessionProvider({
       const photo = await image.blob();
       if (controller.signal.aborted || getSessionToken() !== activePhotoSession) return;
       url = URL.createObjectURL(photo);
-      setSignupPhoto({token: activePhotoSession, url});
+      setSignupPhoto({token: activePhotoSession, url, revision: photoRevision});
     }
     void loadPhoto().catch(() => undefined);
     return () => {
       controller.abort();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [activePhotoSession]);
+  }, [activePhotoSession, photoRevision]);
 
-  const signupPhotoUrl = state === 'authenticated' && signupPhoto?.token === activePhotoSession
+  const signupPhotoUrl = state === 'authenticated' && signupPhoto?.token === activePhotoSession && signupPhoto.revision === photoRevision
     ? signupPhoto.url
     : undefined;
 
@@ -268,6 +278,7 @@ export function SessionProvider({
       dark,
       setDarkLocal: setBrowserDark,
       applyPreferences,
+      applyProfile,
     }),
     [
       state,
@@ -285,6 +296,7 @@ export function SessionProvider({
       beginDemo,
       dark,
       applyPreferences,
+      applyProfile,
     ],
   );
 

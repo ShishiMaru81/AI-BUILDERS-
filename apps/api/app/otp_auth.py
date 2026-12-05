@@ -8,7 +8,7 @@ import warnings
 import re
 import secrets
 from datetime import timedelta
-from typing import Literal
+from typing import Annotated, Literal
 
 import httpx
 from cryptography.fernet import Fernet, InvalidToken
@@ -31,6 +31,14 @@ send_limit = AuthLimiter(window=600, ip_limit=12, identity_limit=3, by_destinati
 check_limit = AuthLimiter(window=600, ip_limit=40, identity_limit=10, by_destination=True)
 BANGLA_DIGITS = str.maketrans('০১২৩৪৫৬৭৮৯', '0123456789')
 VERIFICATION_ID_PATTERN = r'^(?:VE|EM|DM)[a-fA-F0-9]{32}$'
+ProfilePhoto = Annotated[SecretStr, Field(min_length=4, max_length=1398104)]
+
+
+def normalize_national_id(value: SecretStr) -> SecretStr:
+    digits = value.get_secret_value().translate(BANGLA_DIGITS)
+    if not re.fullmatch(r'(?:[0-9]{10}|[0-9]{13}|[0-9]{17})', digits):
+        raise ValueError('Enter exactly 10, 13, or 17 digits for the national ID')
+    return SecretStr(digits)
 
 
 def demo_login_enabled() -> bool:
@@ -65,8 +73,8 @@ class ProfileInput(BaseModel):
 
     national_id: SecretStr
     address: str = Field(min_length=5, max_length=500)
-    gender: Literal['male', 'female']
-    photo_base64: SecretStr = Field(min_length=4, max_length=1398104)
+    gender: Literal['male', 'female', 'skip']
+    photo_base64: ProfilePhoto | None = None
     password: SecretStr = Field(min_length=10, max_length=128)
     confirm_password: SecretStr = Field(min_length=10, max_length=128)
 
@@ -90,10 +98,7 @@ class ProfileInput(BaseModel):
     @field_validator('national_id')
     @classmethod
     def format_nid(cls, value: SecretStr) -> SecretStr:
-        digits = value.get_secret_value().translate(BANGLA_DIGITS)
-        if not re.fullmatch(r'(?:[0-9]{10}|[0-9]{13}|[0-9]{17})', digits):
-            raise ValueError('Enter exactly 10, 13, or 17 digits for the national ID')
-        return SecretStr(digits)
+        return normalize_national_id(value)
 
     @model_validator(mode='after')
     def matching_passwords(self):
@@ -276,7 +281,7 @@ def register_profile(db: Session, contact: str, profile: ProfileInput, cipher: F
         }
         db.add(SignupIdentity(user_id=account.id, gender=profile.gender, contact_verified=contact_verified,
                               encrypted_details=cipher.encrypt(json.dumps(details).encode('utf-8')),
-                              encrypted_photo=cipher.encrypt(photo)))
+                              encrypted_photo=cipher.encrypt(photo) if photo else b''))
         session = issue_session(db, account)
         db.commit()
     except IntegrityError:
@@ -297,7 +302,7 @@ def password_signup(body: PasswordSignup, request: Request, response: Response, 
     cipher = identity_cipher()
     if lookup(db, body.contact):
         raise HTTPException(409, 'An account already uses this contact')
-    photo = passport_photo(body.profile.photo_base64)
+    photo = passport_photo(body.profile.photo_base64) if body.profile.photo_base64 else b''
     return register_profile(db, body.contact, body.profile, cipher, photo, contact_verified=False)
 
 
@@ -406,7 +411,7 @@ def verify(body: Verify, request: Request, response: Response, db: Session = Dep
     profile = body.profile
     if profile is not None:
         cipher = identity_cipher()
-        photo = passport_photo(profile.photo_base64)
+        photo = passport_photo(profile.photo_base64) if profile.photo_base64 else b''
     channel = 'email' if '@' in body.contact else 'sms'
     if not available_channels(request)[channel]:
         raise HTTPException(503, 'This verification method is not available on this server')
