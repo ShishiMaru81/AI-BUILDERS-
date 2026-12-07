@@ -1,6 +1,9 @@
 """ZYNTRIX AgroSphere AI HTTP API — audit remediation contracts (Phases 1–5)."""
 from __future__ import annotations
 
+import asyncio
+import logging
+from contextlib import suppress
 import csv
 import hashlib
 import io
@@ -52,6 +55,8 @@ from . import district_prices
 from .district_prices_catalog import COMMODITY_OPTIONS
 from .doctor_context import FarmerContext
 from .doctor_photos import case_photo_paths, decode_photo, read_upload
+from . import media_storage as media
+from .cloud_config import validate_cloud, hosted
 from .doctor_models import CROPS, DoctorRegistry, VisionUnavailable, normalize_crop
 from .schemas import (
     ActionUpdate,
@@ -103,8 +108,21 @@ Image.MAX_IMAGE_PIXELS = 20_000_000
 APP_VERSION = '1.0.0'
 
 
+async def _market_sweep():
+    def sweep():
+        with market_service.transaction() as db:
+            market_service.tick(db)
+    while True:
+        try:
+            await asyncio.to_thread(sweep)
+        except Exception:
+            logging.getLogger(__name__).warning('Marketplace sweep failed; will retry')
+        await asyncio.sleep(30)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    validate_cloud()
     if public_demo_enabled():
         # Concurrent cold starts share the schema but use separate application processes.
         with engine.begin() as connection:
@@ -117,7 +135,14 @@ async def lifespan(app: FastAPI):
     app.state.farmer_chat_limiter = AuthLimiter(ip_limit=60, identity_limit=14, by_destination=True)
     app.state.demo_login_limiter = AuthLimiter(window=3600, ip_limit=30, identity_limit=30)
     app.state.local_signup_inbox = LocalSignupInbox()
-    yield
+    worker = asyncio.create_task(_market_sweep()) if os.getenv('ENABLE_INLINE_MARKET_WORKER') == '1' else None
+    try:
+        yield
+    finally:
+        if worker is not None:
+            worker.cancel()
+            with suppress(asyncio.CancelledError):
+                await worker
 
 
 app = FastAPI(title='ZYNTRIX AgroSphere AI', version=APP_VERSION, lifespan=lifespan)
@@ -525,7 +550,7 @@ app.openapi = custom_openapi
 def login(body: DemoLogin, db: Db, request: Request):
     if not demo_login_enabled():
         raise HTTPException(404, 'Demo sign-in is disabled')
-    if public_demo_enabled():
+    if public_demo_enabled() or hosted():
         request.app.state.demo_login_limiter.check(request.client.host if request.client else 'unknown', 'demo')
     user = User(
         name=body.name,
@@ -611,14 +636,12 @@ def ready(request: Request, db: Db):
         db.execute(text('SELECT 1'))
     except Exception as exc:  # noqa: BLE001 — readiness must never 500
         db_state = 'error'
-        detail = 'Database connection failed.' if public_demo_enabled() else f'database: {exc}'
+        detail = 'Database connection failed.'
     try:
-        probe = storage / f'.ready-{uuid4().hex}'
-        probe.write_text('ok', encoding='utf-8')
-        probe.unlink(missing_ok=True)
-    except OSError as exc:
+        media.probe(storage)
+    except Exception:
         storage_state = 'error'
-        detail = (detail + '; ' if detail else '') + f'storage: {exc}'
+        detail = (detail + '; ' if detail else '') + 'storage: unavailable or misconfigured'
     doctor_models = DoctorRegistry().capabilities()['models']
     unavailable = [m for m in doctor_models if not m['available']]
     model_state = ('broken_artifact' if any(m['artifact_status']=='broken_artifact' for m in unavailable)
@@ -750,7 +773,7 @@ def delete_farm(id: str, user: Who, db: Db):
         if _prefs(actor).get('selected_plot_id') in {plot.id for plot in plots}: actor.preferences={**_prefs(actor),'selected_plot_id':None}
         audit(tx, actor, 'farm.deleted', id)
     for path in files:
-        path.unlink(missing_ok=True)
+        media.delete_media(path, storage)
     return {'ok':True,'deleted_id':id,'deleted_plots':len(plots)}
 
 
@@ -845,7 +868,7 @@ def delete_plot(id: str, user: Who):
             actor.preferences = {**prefs, 'selected_plot_id': remaining[0].id if remaining else None}
         audit(tx, actor, 'plot.deleted', id)
     for path in files:
-        path.unlink(missing_ok=True)
+        media.delete_media(path, storage)
     return {'ok': True, 'deleted_id': id}
 
 
@@ -1017,13 +1040,13 @@ def upload(
             save_crop = result['crop'] if selected_crop == 'auto' else selected_crop
             if normalize_crop(plot.payload.get('crop', 'tomato')) != save_crop:
                 raise HTTPException(409, 'The plot crop changed during screening. Choose the matching plot and try again.')
-            im.save(storage / filename, 'JPEG', quality=90)
+            media.save_image(im, storage / filename, storage, quality=90)
             r = add(tx, actor, 'case', {**result, 'plot_name': plot.payload['name'], 'symptoms': symptoms,
                     'image_file': filename, 'checksum': hashlib.sha256(data).hexdigest()}, plot_id)
             _screening_action(tx, actor, r)
             audit(tx, actor, 'diagnosis.created', r.id, plot_id)
     except Exception:
-        (storage / filename).unlink(missing_ok=True)
+        media.cleanup_media(storage / filename, storage)
         raise
     return _case_view(r)
 
@@ -1032,9 +1055,9 @@ def _case_view(c: Record) -> dict:
     data = view(c)
     data.setdefault('crop', 'tomato')  # Pre-multicrop records retain their original tomato snapshot.
     filename = c.payload.get('image_file')
-    data['image_available'] = bool(filename and (storage / Path(filename).name).is_file())
+    data['image_available'] = bool(filename and media.exists(storage / Path(filename).name, storage))
     second = c.payload.get('follow_up_image_file')
-    data['second_photo_available'] = bool(second and (storage / Path(second).name).is_file())
+    data['second_photo_available'] = bool(second and media.exists(storage / Path(second).name, storage))
     data.setdefault('photo_count', 2 if second else 1)
     data['treatment_guidance'] = doctor_treatment.guidance_by_language(data)
     return data
@@ -1096,7 +1119,7 @@ def _case_image_bytes(payload: dict, view: str) -> bytes:
     filename = payload.get('follow_up_image_file' if view == 'follow_up' else 'image_file')
     if filename:
         try:
-            return (storage / Path(filename).name).read_bytes()
+            return media.read_media(storage / Path(filename).name, storage)
         except FileNotFoundError:
             pass
     raise HTTPException(410, 'This image is unavailable. The saved assessment can still be viewed and exported.')
@@ -1149,7 +1172,7 @@ def follow_up(id: str, user: Farmer, db: Db, image: Annotated[UploadFile, File()
             current = owned(tx, actor, id, 'case')
             if _follow_up_exists(current, checksum, locale):
                 return _case_view(current)
-            second.save(storage / filename, 'JPEG', quality=90)
+            media.save_image(second, storage / filename, storage, quality=90)
             payload = dict(current.payload)
             payload.pop('cross_check_model', None)
             if 'screening_locale' in payload:
@@ -1162,7 +1185,7 @@ def follow_up(id: str, user: Farmer, db: Db, image: Annotated[UploadFile, File()
             _screening_action(tx, actor, current)
             audit(tx, actor, 'doctor.follow_up_added', id, current.plot_id)
     except Exception:
-        (storage / filename).unlink(missing_ok=True)
+        media.cleanup_media(storage / filename, storage)
         raise
     return _case_view(current)
 
@@ -1245,7 +1268,7 @@ def delete_case(id: str, user: Farmer):
         files = _delete_case_artifacts(tx, actor, c)
         audit(tx, actor, 'case.deleted', id, c.plot_id)
     for path in files:
-        path.unlink(missing_ok=True)
+        media.delete_media(path, storage)
     return {'ok': True, 'deleted_id': id}
 
 
