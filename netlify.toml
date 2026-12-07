@@ -13,3 +13,8 @@
   [headers.values]
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
+
+# Explicitly request the Next.js runtime so dynamic App Router pages are served.
+# Let Netlify resolve the supported adapter version rather than pinning a legacy runtime.
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
