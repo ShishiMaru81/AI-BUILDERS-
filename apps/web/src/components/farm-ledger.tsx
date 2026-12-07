@@ -4,6 +4,7 @@ import {useState} from 'react';
 import Link from 'next/link';
 import {useQuery} from '@tanstack/react-query';
 import {request} from '@/lib/api';
+import {harvestForecast} from '@/lib/farm-planning';
 import {day, expenses, fields, number, type FarmToolData, type Locale, type Localize, type Write} from './farm-tools-data';
 
 export function FarmLedger({data, base, locale, t, write, busy}: {
@@ -12,6 +13,7 @@ export function FarmLedger({data, base, locale, t, write, busy}: {
   const [expectedKg, setExpectedKg] = useState('');
   const [expectedPrice, setExpectedPrice] = useState('');
   const [futureCost, setFutureCost] = useState('0');
+  const forecast = harvestForecast(expectedKg,expectedPrice,futureCost,data.summary.margin_bdt);
   const [kind, setKind] = useState('expense');
   const [weight, setWeight] = useState('');
   const [quote, setQuote] = useState('');
@@ -58,9 +60,9 @@ export function FarmLedger({data, base, locale, t, write, busy}: {
         <label>{t('Expected price (BDT/kg)','সম্ভাব্য দাম (টাকা/কেজি)')}<input type="number" min="0" max="1000000" step="any" value={expectedPrice} onChange={e=>setExpectedPrice(e.target.value)}/></label>
         <label>{t('Remaining expenses (BDT)','বাকি খরচ (টাকা)')}<input type="number" min="0" max="1000000000" step="any" value={futureCost} onChange={e=>setFutureCost(e.target.value)}/></label>
       </div>
-      {[expectedKg,expectedPrice,futureCost].every(v=>v.trim()!==''&&Number.isFinite(Number(v))&&Number(v)>=0)&&Number(expectedKg)<=1000000&&Number(expectedPrice)<=1000000&&Number(futureCost)<=1000000000&&<dl className="farm-tool-totals" aria-live="polite">
-        <div><dt>{t('Expected additional sales','সম্ভাব্য অতিরিক্ত বিক্রি')}</dt><dd>{money(String(Number(expectedKg)*Number(expectedPrice)))}</dd></div>
-        <div><dt>{t('Projected total cash margin','সম্ভাব্য মোট নগদ লাভ')}</dt><dd>{money(String(Number(data.summary.margin_bdt)+Number(expectedKg)*Number(expectedPrice)-Number(futureCost)))}</dd></div>
+      {forecast&&<dl className="farm-tool-totals" aria-live="polite">
+        <div><dt>{t('Expected additional sales','সম্ভাব্য অতিরিক্ত বিক্রি')}</dt><dd>{money(String(forecast.sales))}</dd></div>
+        <div><dt>{t('Projected total cash margin','সম্ভাব্য মোট নগদ লাভ')}</dt><dd>{money(String(forecast.margin))}</dd></div>
       </dl>}
     </section>
     <section className="panel">

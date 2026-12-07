@@ -5,6 +5,7 @@ import Link from 'next/link';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {getSessionToken, request} from '@/lib/api';
 import type {Action, Plot} from '@/lib/types';
+import {reminderCalendar} from '@/lib/farm-planning';
 import {NOTEBOOK_KEY, saveNotebook} from '@/lib/farm-notebook';
 import {FarmLedger} from './farm-ledger';
 import {StorageTracker} from './storage-tracker';
@@ -29,6 +30,12 @@ type View = {
 function Calendar({data, base, locale, t, write, busy}: View) {
   const today=data.today;
   const calendar=data.calendar;
+  function exportCalendar() {
+    const url=URL.createObjectURL(new Blob([reminderCalendar(data.reminders)],{type:'text/calendar;charset=utf-8'}));
+    const anchor=document.createElement('a'); anchor.href=url; anchor.download='agrosphere-reminders.ics';
+    document.body.append(anchor); anchor.click(); anchor.remove();
+    window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
   return <>
     <section className="panel">
       <h2>{t('Weekly crop advisory','সাপ্তাহিক ফসল পরামর্শ')}</h2>
@@ -65,6 +72,10 @@ function Calendar({data, base, locale, t, write, busy}: View) {
       <h2>{t('Alerts and reminders','সতর্কতা ও মনে করিয়ে দেওয়া')}</h2>
       <p>{t('Alerts use saved live rainfall and recent screenings. Upcoming and due reminders are listed below.',
         'সংরক্ষিত হালনাগাদ বৃষ্টির পূর্বাভাস ও সাম্প্রতিক পরীক্ষা থেকে সতর্কতা তৈরি হয়। আসন্ন ও সময় হয়ে যাওয়া রিমাইন্ডার নিচে দেখুন।')}</p>
+      <div className="row wrap">
+        <button type="button" className="btn secondary" disabled={!data.reminders.length} onClick={exportCalendar}>{t('Export reminders to phone calendar','ফোনের পঞ্জিকায় রিমাইন্ডার নিন')}</button>
+        <small>{t('Import the downloaded calendar file and enable notifications in your calendar app.','ডাউনলোড করা ফাইল পঞ্জিকায় যোগ করে নোটিফিকেশন চালু করুন।')}</small>
+      </div>
       <ul className="farm-tool-list">
         {data.alerts.map(alert=><li key={alert.id}>
           <div><strong>{alert[locale]}</strong>{alert.source_url&&<small>{alert.detail} mm / {alert.hours} h · <a href={alert.source_url}>{t('Open-Meteo forecast','ওপেন-মিটিও পূর্বাভাস')}</a></small>}</div>
@@ -209,11 +220,15 @@ export function FarmToolsNotice({locale,plotId,userId}: {locale:Locale;plotId:st
     refetchInterval:60_000,
   });
   const data=query.data;
-  if(!data)return null;
+  if(query.isError || !data)return <section className="panel" role="status">
+    <h3>{t('Calendar and alerts','পঞ্জিকা ও সতর্কতা')}</h3>
+    <p>{query.isError?t('Latest alerts unavailable. Check your connection and retry.','নতুন সতর্কতা পাওয়া যায়নি। সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।'):t('Checking alerts…','সতর্কতা দেখা হচ্ছে…')}</p>
+    {query.isError&&<button type="button" className="btn secondary" onClick={()=>void query.refetch()}>{t('Retry','আবার চেষ্টা করুন')}</button>}
+  </section>;
   const due=data.reminders.filter(row=>row.due_on<=data.today).length + data.alerts.length;
   return <section className="panel row between wrap">
     <div><h3>{t('Calendar and alerts','পঞ্জিকা ও সতর্কতা')}</h3>
       <p>{due?number(due,locale)+t(' items need your attention','টি কাজে নজর দিন'):t('No alerts or reminders due','নির্ধারিত কোনো সতর্কতা বা রিমাইন্ডার নেই')}</p></div>
-    <Link className="btn secondary" href={`/${locale}/farm-tools`}>{t('Open farm tools','খামারের কাজ খুলুন')}</Link>
+    <Link className="btn secondary" href={`/${locale}/farm-tools#calendar`}>{t('Open farm tools','খামারের কাজ খুলুন')}</Link>
   </section>;
 }
