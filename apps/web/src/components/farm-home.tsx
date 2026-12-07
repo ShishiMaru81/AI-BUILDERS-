@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import type {ReactNode} from 'react';
-import {ArrowRight, ArrowUpRight, Bell, Camera, CloudRain, History, Info, ListChecks, MapPin, NotebookPen, ShoppingBasket, Sprout} from 'lucide-react';
+import {ArrowRight, ArrowUpRight, Bell, Camera, Droplet, History, Info, ListChecks, MapPin, NotebookPen, ShoppingBasket, Sprout} from 'lucide-react';
 import type {Action, Farm, Plot} from '@/lib/types';
 import {FarmToMarket} from './farm-to-market';
 type Props = {
@@ -10,14 +10,16 @@ type Props = {
   plotCrop?: string;
   actions: Action[];
   plotControl: ReactNode;
+  weather: ReactNode;
   demo: boolean;
 };
 
-export function FarmHome({locale,farm,plot,plotCrop,actions,plotControl,demo}:Props) {
+export function FarmHome({locale,farm,plot,plotCrop,actions,plotControl,weather,demo}:Props) {
   const t = (en:string,bn:string) => locale==='bn'?bn:en;
   const link = (path:string) => `/${locale}/${path}`;
   const pending = actions.filter(action=>action.status==='open').length;
   const location = farm?.location_name || farm?.district;
+  const hasWeatherLocation = Boolean(farm?.location_consent && farm.latitude != null && farm.longitude != null);
   return <>
     <div className="farm-start">
       <section className="field-cover" aria-labelledby="field-cover-title">
@@ -33,18 +35,20 @@ export function FarmHome({locale,farm,plot,plotCrop,actions,plotControl,demo}:Pr
         <div className="field-plot">{plotControl}</div>
         {demo && <div className="field-demo">
           <Info size={17} aria-hidden/>
-          <span>{t('Sample weather and prices','আবহাওয়া ও দামের নমুনা তথ্য')}</span>
+          <span>{hasWeatherLocation ? t('Sample market prices','বাজারদরের নমুনা তথ্য')
+            : t('Sample weather and prices','আবহাওয়া ও দামের নমুনা তথ্য')}</span>
           <Link href={link('transparency')}>{t('View sources','উৎস দেখুন')}<ArrowUpRight size={16} aria-hidden/></Link>
         </div>}
       </section>
+      {weather}
       <section className="farm-shortcuts" aria-labelledby="farm-shortcuts-title">
         <h2 id="farm-shortcuts-title">{t('Farm tools','খামারের কাজ')}</h2>
         <div className="farm-shortcut-list">
-          <Link href={link('floodcrop')}>
-            <span className="task-symbol rain-symbol"><CloudRain size={24} aria-hidden/></span>
-            <span><strong>{t('Check rain','বৃষ্টির খবর')}</strong><small>{t('See the forecast for your plot','আপনার জমির পূর্বাভাস দেখুন')}</small></span>
+          {plot&&['potato','tomato'].includes(plot.crop)&&<Link href={link('farm-tools#irrigation')}>
+            <span className="task-symbol rain-symbol"><Droplet size={23} aria-hidden/></span>
+            <span><strong>{t('Plan irrigation','সেচের পরিকল্পনা')}</strong><small>{t('Estimate how much water your plot needs','জমিতে কত পানি লাগতে পারে হিসাব করুন')}</small></span>
             <ArrowRight size={18} aria-hidden/>
-          </Link>
+          </Link>}
           <Link href={link('market')}>
             <span className="task-symbol market-symbol"><ShoppingBasket size={23} aria-hidden/></span>
             <span><strong>{t('Compare prices','দাম তুলনা করুন')}</strong><small>{t('See what you could earn after costs','খরচ বাদে কত পাবেন দেখুন')}</small></span>
@@ -64,7 +68,7 @@ export function FarmHome({locale,farm,plot,plotCrop,actions,plotControl,demo}:Pr
         {plot ? <><strong>{plot.name}</strong>
           <p>{plotCrop}{farm&&' · '+farm.name}</p></> :
           <p>{t('Add a plot to save photos and keep farm records together.','ছবি ও খামারের হিসাব একসঙ্গে রাখতে জমি যোগ করুন।')}</p>}
-        <Link href={link('farms')} className="farm-inline-link">{plot?t('Manage plots','জমির তথ্য দেখুন'):t('Set up a farm','খামার যোগ করুন')}<ArrowRight size={17} aria-hidden/></Link>
+        <Link href={link(farm?'farms/'+encodeURIComponent(farm.id):'farms')} className="farm-inline-link">{plot?t('Manage plots','জমির তথ্য দেখুন'):t('Set up a farm','খামার যোগ করুন')}<ArrowRight size={17} aria-hidden/></Link>
       </section>
       <section className="farm-summary">
         <h2><ListChecks size={22} aria-hidden/>{t('Follow up','পরের কাজ')}</h2>

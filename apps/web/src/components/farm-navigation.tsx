@@ -3,7 +3,7 @@
 import {useRef, useState} from 'react';
 import Link from 'next/link';
 import {
-  ArrowDownUp, ArrowRight, Bell, Camera, ChevronDown, CloudRain, Cpu, Database, Ellipsis,
+  ArrowDownUp, ArrowRight, Bell, Camera, ChevronDown, Cpu, Ellipsis,
   History, House, ListChecks, LogOut, MapPin, Moon, NotebookPen, Phone, Settings,
   ShoppingBasket, Sprout, Sun, UserRound, X,
 } from 'lucide-react';
@@ -14,7 +14,6 @@ type Locale = 'en' | 'bn';
 const farmLinks = [
   {path:'dashboard', label:['Home','প্রথম পাতা'], Icon:House},
   {path:'agrodoctor', label:['Check crop','ফসল পরীক্ষা'], Icon:Camera},
-  {path:'floodcrop', label:['Rain','বৃষ্টি'], Icon:CloudRain},
   {path:'market', label:['Prices','দাম'], Icon:ArrowDownUp},
   {path:'farm-tools', label:['Farm records','খামারের খাতা'], Icon:NotebookPen},
 ] as const;
@@ -37,7 +36,6 @@ const groups = [
   ]},
   {heading:['Settings and help','সেটিংস ও সহায়তা'], links:[
     {path:'settings', label:['Settings','সেটিংস'], Icon:Settings},
-    {path:'transparency', label:['Data and models','তথ্য ও মডেল'], Icon:Database},
     {path:'devices', label:['Future devices','ভবিষ্যৎ ডিভাইস'], Icon:Cpu},
   ]},
 ] as const;
@@ -95,7 +93,7 @@ export function WorkspaceRail({locale,route,farmer}:Pick<Props,'locale'|'route'|
     <nav className="farm-rail-main" aria-label={label(['Main navigation','প্রধান নেভিগেশন'],locale)}>
       {links.map(entry=><NavLink key={entry.path} entry={entry} locale={locale} route={route}/>)}
     </nav>
-    {farmer&&<details className="farm-rail-more" open={groups.some(group=>group.links.some(entry=>entry.path===route)) || undefined}>
+    {farmer&&<details className="farm-rail-more" open={groups.some(group=>group.links.some(entry=>entry.path===route||route.startsWith(entry.path+'/'))) || undefined}>
       <summary><Ellipsis size={21} aria-hidden/>{label(['More tools','আরও কাজ'],locale)}<ChevronDown size={17} aria-hidden/></summary>
       {groups.map(group=><nav key={group.heading[0]} aria-label={label(group.heading,locale)}>
         <p>{label(group.heading,locale)}</p>
@@ -164,7 +162,7 @@ function WorkspaceMore({locale,route,farmer,dark,onTheme}:Pick<Props,'locale'|'r
         </header>
         <WorkspaceProfile locale={locale} onNavigate={close}/>
         <nav aria-label={label(['Other destinations','অন্যান্য পাতা'],locale)}>
-          <NavLink entry={farmer?farmLinks[4]:shopLinks[3]} locale={locale} route={route} onNavigate={close}/>
+          <NavLink entry={farmer?farmLinks[3]:shopLinks[3]} locale={locale} route={route} onNavigate={close}/>
           {farmer&&groups.map(group=><section key={group.heading[0]}>
             <h3>{label(group.heading,locale)}</h3>
             {group.links.map(entry=><NavLink key={entry.path} entry={entry} locale={locale} route={route} onNavigate={close}/>)}

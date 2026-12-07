@@ -28,8 +28,7 @@ export function DoctorStudio({plot,plots,plotsLoading,farms,farmStatus,retryFarm
 }){
  const {data:capabilities,error:catalogError,isFetching:catalogFetching,refetch}=useDoctorCapabilities();
  const qc=useQueryClient();const t=(en:string,bn:string)=>locale==='bn'?bn:en;
- const [crop,setCrop]=useState(plot&&screeningCropIds.has(plot.crop)?plot.crop:'tomato');const [file,setFile]=useState<File>();
- const [part,setPart]=useState<'leaf'|'other'>('leaf');
+ const [file,setFile]=useState<File>();
  const [context,setContext]=useState<FarmerContext>();
  const [canRetryLeaf,setCanRetryLeaf]=useState(false);
  const [symptoms,setSymptoms]=useState('');const [result,setResult]=useState<DoctorScreening>();
@@ -38,18 +37,18 @@ export function DoctorStudio({plot,plots,plotsLoading,farms,farmStatus,retryFarm
  const [area,setArea]=useState('1');const [creating,setCreating]=useState(false);const [preview,setPreview]=useState('');
  const input=useRef<HTMLInputElement>(null);const camera=useRef<HTMLInputElement>(null);
  const flight=useRef<AbortController|null>(null);const generation=useRef(0);const locked=useRef(false);
- const screeningCrops=capabilities?.crops.filter(c=>screeningCropIds.has(c.id));
- const capability=screeningCrops?.find(c=>c.id===crop);
- const matching=plots.filter(p=>p.crop===crop);const matches=plot?.crop===crop;
  const vision=capabilities?.provider==='groq';
- const isProduce=vision?context?.kind==='produce':part==='other';
- const researchProduce=capabilities?.research_produce_model?.available&&
-  (crop==='tomato'||crop==='potato')&&isProduce;
- const normalScreening=!!capability?.available&&(vision||part==='leaf');
- const showUpload=vision||part==='leaf'||researchProduce;
- const canResearch=capabilities?.research_leaf_model?.available&&
-  (crop==='tomato'||crop==='potato')&&!isProduce;
- const canChoose=showUpload&&!plotsLoading&&(normalScreening||canResearch||researchProduce);
+ const crop=result?.crop;
+ const offerMatchingPlot=!!crop&&!!result?.assessment&&!result.id&&capabilities?.crops.some(c=>c.id===crop);
+ const matching=offerMatchingPlot?plots.filter(p=>p.crop===crop):[];
+ const plotCrop=plot?.crop;
+ const localPlot=!!plotCrop&&screeningCropIds.has(plotCrop);
+ const localLeafAvailable=localPlot&&capabilities?.crops.some(c=>c.id===plotCrop&&c.available);
+ const isProduce=context?.kind==='produce';
+ const researchProduce=!!capabilities?.research_produce_model?.available&&localPlot&&(!vision||isProduce);
+ const normalScreening=vision||!!localLeafAvailable;
+ const canResearch=!!capabilities?.research_leaf_model?.available&&localPlot&&!isProduce;
+ const canChoose=!plotsLoading&&(normalScreening||canResearch||researchProduce);
  useEffect(()=>()=>{generation.current++;flight.current?.abort()},[]);
  useEffect(()=>{
   if(!file)return;
@@ -57,7 +56,6 @@ export function DoctorStudio({plot,plots,plotsLoading,farms,farmStatus,retryFarm
   return ()=>URL.revokeObjectURL(url);
  },[file]);
  function clearPhoto(){setCanRetryLeaf(false);setFile(undefined);setPreview('');setResult(undefined);setError('');if(input.current)input.current.value='';if(camera.current)camera.current.value=''}
- function changeCrop(value:string){generation.current++;flight.current?.abort();clearPhoto();setContext(undefined);setSymptoms('');setCrop(value)}
  function choose(value?:File){
   if(locked.current||!canChoose||!value)return;
   if(!value.size||value.size>8*1024*1024||!['image/jpeg','image/png','image/webp'].includes(value.type)){
@@ -71,7 +69,8 @@ export function DoctorStudio({plot,plots,plotsLoading,farms,farmStatus,retryFarm
   const research=researchLeaf||produce;
   const localLeaf=mode==='local_leaf';
   const enabled=researchLeaf?canResearch:produce?researchProduce:normalScreening;
-  if(locked.current||!file||!canChoose||creating||!enabled)return;
+  const auto=vision&&mode==='auto';
+  if(locked.current||!file||!canChoose||creating||!enabled||(!auto&&!plotCrop))return;
   locked.current=true;setPending(true);setError('');setResult(undefined);
   const current=++generation.current;const controller=new AbortController();flight.current=controller;
   const selection = localLeaf||researchLeaf ? initialFarmerContext : context;
@@ -79,26 +78,26 @@ export function DoctorStudio({plot,plots,plotsLoading,farms,farmStatus,retryFarm
   setCanRetryLeaf(false);
   const form=new FormData();
   form.append('image',file);
-  form.append('crop',crop);
+  form.append('crop',auto?'auto':plotCrop!);
   form.append('locale',locale);
   const cloudPart = selection?.kind === 'produce' ? 'other' : selection?.kind ?? 'auto';
-  form.append('plant_part',researchLeaf?'leaf':produce?'other':vision?cloudPart:part);
+  form.append('plant_part',produce?'other':auto?cloudPart:'leaf');
   if(mode!=='auto') form.append('screening_mode',mode);
   if(selection) form.append('farmer_context',JSON.stringify(selection));
-  if(!research && matches && plot){
+  if(!research && plot){
    form.append('plot_id',plot.id);
    form.append('symptoms',symptoms);
   }
   try{
    const response=await request<DoctorScreening>('/doctor/cases',{method:'POST',body:form,signal:controller.signal});
-   if(current===generation.current&&!controller.signal.aborted){setResult(response);if(!research&&matches){await qc.invalidateQueries({queryKey:['cases']});await qc.invalidateQueries({queryKey:['actions']})}}
+   if(current===generation.current&&!controller.signal.aborted){setResult(response);if(response.id){await qc.invalidateQueries({queryKey:['cases']});await qc.invalidateQueries({queryKey:['actions']})}}
   }catch(e){
    if(current===generation.current&&!controller.signal.aborted){
     const unavailable=e instanceof ApiError && e.code==='VISION_UNAVAILABLE';
     setError(unavailable && e instanceof ApiError && e.status!==429
      ?t('The online photo check is unavailable. Try again in a moment.','অনলাইনে ছবি পরীক্ষা এখন সম্ভব হচ্ছে না। একটু পরে আবার চেষ্টা করুন।')
      :(e as Error).message);
-    setCanRetryLeaf(vision && selection?.kind!=='produce' && unavailable);
+    setCanRetryLeaf(vision && localPlot && selection?.kind!=='produce' && unavailable);
    }
   }
   finally{if(current===generation.current){locked.current=false;setPending(false)}}
@@ -119,7 +118,7 @@ export function DoctorStudio({plot,plots,plotsLoading,farms,farmStatus,retryFarm
   }catch(e){setError((e as Error).message)}finally{setCreating(false)}
  }
  async function createPlot(){
-  if(locked.current||creating||!plotName.trim()||!selectedFarmId)return;
+  if(locked.current||creating||!offerMatchingPlot||!plotName.trim()||!selectedFarmId)return;
   setCreating(true);setError('');
   const current=++generation.current;
   try{
@@ -129,22 +128,18 @@ export function DoctorStudio({plot,plots,plotsLoading,farms,farmStatus,retryFarm
   }catch(e){if(current===generation.current)setError((e as Error).message)}finally{if(current===generation.current)setCreating(false)}
  }
  return <><div className="studio-grid"><section className="panel upload-panel">
-  <div className="section-heading"><div><h2>{vision?t('Upload a leaf or vegetable photo','পাতা বা সবজির ছবি দিন'):t('Choose a crop, then upload a leaf photo.','ফসল বেছে নিন, তারপর পাতার ছবি আপলোড করুন')}</h2></div><span className="badge">{vision?'Groq Vision':screeningCrops?`${screeningCrops.length} ${t('crop groups','ফসল')}`:t('Loading crops…','ফসল লোড হচ্ছে…')}</span></div>
-  <div className="form-grid"><label>{t('Crop','ফসল')}<select aria-label="Screening crop" value={crop} disabled={pending||creating||plotsLoading||!capabilities} onChange={e=>changeCrop(e.target.value)}>
-   {screeningCrops?.map(c=><option key={c.id} value={c.id}>{locale==='bn'?c.name_bn:c.name_en}{c.available?'':` (${t('unavailable','অনুপলব্ধ')})`}</option>)}
-  </select></label><label>{t('Save result to','ফল যে জমিতে রাখবেন')}<select aria-label={t('Screening plot','পরীক্ষার ফল রাখার জমি')} disabled={pending||creating} value={matches?plot?.id:''} onChange={e=>{if(e.target.value)onSelectPlot(e.target.value)}}><option value="">{t('Choose a matching plot','মিল থাকা জমি বেছে নিন')}</option>{matching.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label></div>
-  {!vision&&<label>{t('Affected plant part','আক্রান্ত অংশ')}
-   <select aria-label="Affected plant part" value={part} disabled={pending||creating} onChange={e=>{
-    clearPhoto();
-    setPart(e.target.value==='other'?'other':'leaf');
-   }}>
-    <option value="leaf">{t('Leaf','পাতা')}</option>
-    <option value="other">{crop==='potato'?t('Potato tuber (the potato itself)','আলু (কন্দ)'):t('Fruit, tuber, stem or other part','ফল, কন্দ, কাণ্ড বা অন্য অংশ')}</option>
-   </select>
-  </label>}
-  {!showUpload?<PlantPartGuide crop={crop} locale={locale}/>:<>
+  <div className="section-heading"><h2>{t('Upload a leaf or vegetable photo','পাতা বা সবজির ছবি দিন')}</h2>
+    {vision&&<span className="badge">{t('Automatic crop detection','স্বয়ংক্রিয় ফসল শনাক্তকরণ')}</span>}
+  </div>
+  {vision?<p className="helper">{t('The photo check identifies the crop and plant part. A matching result can be saved to your selected plot.',
+    'ছবি থেকে ফসল ও তার অংশ শনাক্ত করা হয়। ফসল মিললে ফল নির্বাচিত জমিতে সংরক্ষণ করা যায়।')}</p>:
+    capabilities&&<p className="helper">{localPlot&&plotCrop
+      ? t('Local models use the crop already saved on your plot. Upload that crop and choose the correct screening button.',
+        'স্থানীয় মডেল জমিতে সংরক্ষিত ফসল ব্যবহার করে। সেই ফসলের ছবি দিয়ে সঠিক পরীক্ষার বোতাম বাছুন।')
+      : t('Automatic detection needs the online vision service. For local screening, select a potato or tomato plot.',
+        'স্বয়ংক্রিয় শনাক্তকরণের জন্য অনলাইন ভিশন সেবা প্রয়োজন। স্থানীয় পরীক্ষার জন্য আলু বা টমেটোর জমি বেছে নিন।')}</p>}
   {catalogError&&<div className="error" role="alert">{t('Could not load crop capabilities.','ফসলের তালিকা লোড হয়নি।')} <button onClick={()=>void refetch()}>{t('Retry','আবার চেষ্টা')}</button></div>}
-  {capability&&!capability.available&&<p className="error" role="alert">{t('Model unavailable for this crop.','এই ফসলের মডেল অনুপলব্ধ।')} {t('Install and verify its pinned model bundle before screening.','পরীক্ষার আগে মডেল ইনস্টল ও যাচাই করুন।')}</p>}
+  {capabilities&&!vision&&localPlot&&!canChoose&&!plotsLoading&&<p className="error" role="alert">{t('Model unavailable for this crop.','এই ফসলের মডেল অনুপলব্ধ।')}</p>}
   <div className={`dropzone ${preview?'has-image':''}`} aria-busy={pending} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!locked.current)choose(e.dataTransfer.files[0])}}>
    {preview ? <span className="doctor-preview ui-reveal" key={preview} data-checking={pending}>
      <img src={preview} alt={vision?t('Selected crop photo','নির্বাচিত ফসলের ছবি'):t('Selected leaf for screening','পরীক্ষার জন্য নির্বাচিত পাতার ছবি')}/>
@@ -161,14 +156,14 @@ export function DoctorStudio({plot,plots,plotsLoading,farms,farmStatus,retryFarm
     <summary>{t('Add symptoms or a note (optional)','লক্ষণ বা নোট যোগ করুন (ঐচ্ছিক)')}</summary>
   <FarmerQuestions value={context} disabled={pending||creating} locale={locale} leafOnly={!vision}
     onChange={value=>{setContext(value);setCanRetryLeaf(false);setResult(undefined);setError('')}}/>
-  {matches&&<label>{vision?t('Private plot note (optional)','জমির ব্যক্তিগত নোট (ঐচ্ছিক)'):t('What have you noticed? (Optional)','কী লক্ষণ দেখেছেন? (ঐচ্ছিক)')}<textarea maxLength={2000} disabled={pending} value={symptoms} onChange={e=>setSymptoms(e.target.value)} placeholder={t('Spots, yellowing, when symptoms began…','দাগ, হলুদ পাতা, লক্ষণ শুরুর সময়…')}/></label>}
+  {plot&&<label>{vision?t('Private plot note (optional)','জমির ব্যক্তিগত নোট (ঐচ্ছিক)'):t('What have you noticed? (Optional)','কী লক্ষণ দেখেছেন? (ঐচ্ছিক)')}<textarea maxLength={2000} disabled={pending} value={symptoms} onChange={e=>setSymptoms(e.target.value)} placeholder={t('Spots, yellowing, when symptoms began…','দাগ, হলুদ পাতা, লক্ষণ শুরুর সময়…')}/></label>}
   </details>
   {error&&<div className="error" role="alert"><p>{error}</p>
    {canRetryLeaf&&<button type="button" className="btn secondary" disabled={pending||!file} onClick={()=>void screen('local_leaf')}>
-    {t('This is a leaf · use local screening','এটি পাতার ছবি · স্থানীয় মডেল দিয়ে পরীক্ষা করুন')}
+    {t('This is a leaf · use local screening','এটি পাতার ছবি · স্থানীয় মডেল দিয়ে পরীক্ষা করুন')} · {cropName(plotCrop||'',capabilities,locale)}
    </button>}
   </div>}
-  {(vision||part==='leaf')&&<button className="btn primary full" disabled={!file||!canChoose||!normalScreening||pending||creating||catalogFetching&&!capabilities} onClick={()=>void screen()}>{pending?<LoaderCircle size={18} className="spin"/>:<ScanLine size={18}/>} {pending?t('Checking image…','ছবি পরীক্ষা হচ্ছে…'):matches?t('Screen & save observation','পরীক্ষা করুন ও সংরক্ষণ করুন'):t('Screen photo','ছবি পরীক্ষা করুন')}<ArrowRight size={17}/></button>}
+  {(vision||localPlot)&&<button className="btn primary full" disabled={!file||!canChoose||!normalScreening||pending||creating||catalogFetching&&!capabilities} onClick={()=>void screen()}>{pending?<LoaderCircle size={18} className="spin"/>:<ScanLine size={18}/>} {pending?t('Checking image…','ছবি পরীক্ষা হচ্ছে…'):plot?t('Screen & save observation','পরীক্ষা করুন ও সংরক্ষণ করুন'):t('Screen photo','ছবি পরীক্ষা করুন')}<ArrowRight size={17}/></button>}
   {(canResearch||researchProduce)&&<details className="farm-advanced">
    <summary>{t('Research previews','গবেষণামূলক পরীক্ষা')}</summary>
   {canResearch&&<button type="button" className="btn secondary full" disabled={!file||pending||creating||!canChoose}
@@ -176,7 +171,13 @@ export function DoctorStudio({plot,plots,plotsLoading,farms,farmStatus,retryFarm
   {researchProduce&&<button type="button" className="btn secondary full" disabled={!file||pending||creating||!canChoose}
    onClick={()=>void screen('research_produce')}>{t('Preview with research produce model','গবেষণার ফল ও কন্দের মডেল দিয়ে পরীক্ষা করুন')}</button>}
   </details>}
-  {capability&&!matches&&<div className="notice"><div><strong>{t('Screen now or select a plot to save your observation.','এখন পরীক্ষা করুন, অথবা ফল সংরক্ষণ করতে জমি বেছে নিন।')}</strong><p>{t('You can save screenings to a plot growing the selected crop.','নির্বাচিত ফসলের জমিতে পরীক্ষার ফল সংরক্ষণ করা যাবে।')}</p>{!matching.length&&(
+  {offerMatchingPlot&&crop&&<div className="notice"><div><strong>{t('Choose a plot for this crop','এই ফসলের জমি বেছে নিন')} · {cropName(crop,capabilities,locale)}</strong>
+   <p>{t('After switching plots, upload the photo again to save a screening.','জমি বদলানোর পর ফল সংরক্ষণ করতে ছবিটি আবার দিন।')}</p>
+   {matching.length>0&&<label>{t('Matching plot','মিল থাকা জমি')}<select aria-label={t('Matching plot','মিল থাকা জমি')} value="" disabled={creating||pending} onChange={e=>{if(e.target.value)onSelectPlot(e.target.value)}}>
+    <option value="">{t('Choose a matching plot','মিল থাকা জমি বেছে নিন')}</option>
+    {matching.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
+   </select></label>}
+   {!matching.length&&(
    farmStatus==='pending' ? <p role="status">{t('Loading your farms…','আপনার খামার লোড হচ্ছে…')}</p> :
    farmStatus==='error' ? <div role="alert"><p>{t('Your farms could not be loaded.','আপনার খামারের তালিকা লোড করা যায়নি।')}</p><button type="button" className="btn secondary" onClick={retryFarms}>{t('Retry loading farms','আবার খামারের তালিকা লোড করুন')}</button></div> :
    !farms.length ? <form onSubmit={createFirstFarm}>
@@ -186,31 +187,9 @@ export function DoctorStudio({plot,plots,plotsLoading,farms,farmStatus,retryFarm
     <button className="btn secondary" disabled={creating||pending}>{t('Create farm','খামার তৈরি করুন')}</button>
    </form> :
    <form onSubmit={e=>{e.preventDefault();void createPlot()}}><label>{t('Farm','খামার')}<select aria-label="New crop plot farm" value={selectedFarmId} onChange={e=>setFarmId(e.target.value)}>{farms.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}</select></label><label>{t('Plot name','জমির নাম')}<input aria-label="New crop plot name" required maxLength={100} value={plotName} onChange={e=>setPlotName(e.target.value)}/></label><label>{t('Area (acres)','ক্ষেত্রফল (একর)')}<input aria-label="New crop plot area" type="number" required min="0.01" max="10000" step="0.01" value={area} onChange={e=>setArea(e.target.value)}/></label><button className="btn secondary" disabled={pending||creating||!farms.length||!plotName.trim()}>{creating?t('Creating…','তৈরি হচ্ছে…'):t('Create crop plot','ফসলের জমি তৈরি করুন')}</button></form>)}</div></div>}
-  {!vision&&part==='leaf'&&<p className="helper">{t('Research screening only. Confirm the crop yourself. Unknown diseases and non-leaf images may receive high scores; this is not a diagnosis.','এটি গবেষণা পর্যায়ের সহায়তা। ফসল নিজে নিশ্চিত করুন। অজানা রোগ বা পাতাবিহীন ছবিতেও বেশি স্কোর আসতে পারে; এটি নিশ্চিত রোগ নির্ণয় নয়।')}</p>}
-  {!vision&&part==='leaf'&&capability&&<details><summary>{t('Supported conditions & limits','সমর্থিত অবস্থা ও সীমাবদ্ধতা')} ({capability.labels.length})</summary><p>{capability.labels.map(conditionName).join(' · ')}</p>{!capability.has_healthy_class&&<p className="error">{t('This crop has no healthy reference class. A healthy leaf cannot be ruled in or out.','এই ফসলের সুস্থ পাতার শ্রেণি নেই। সুস্থ কি না নিশ্চিত করা যায় না।')}</p>}<small>{capability.model_version} · {t('Not field-validated','মাঠ পর্যায়ে যাচাই করা হয়নি')}</small></details>}
- </>}</section>{showUpload&&<div className="stack">{result?<DoctorResult result={result} locale={locale} originalFile={file} originalPreview={preview} onUpdate={setResult}/>:<section className="panel result-placeholder"><ScanLine size={38}/><h3>{t('Photo result','ছবির ফলাফল')}</h3><p>{t('Your screening, possible conditions, model evidence and next steps will appear here.','পরীক্ষার ফল, সম্ভাব্য অবস্থা ও পরবর্তী করণীয় এখানে দেখুন।')}</p><span className="badge amber">{t('Uncertainty is part of the result','ফলাফলে অনিশ্চয়তা থাকে')}</span></section>}<section className="panel"><h3>{t('Photograph the affected area','আক্রান্ত অংশের ছবি তুলুন')}</h3>{[t('Use natural, even light.','প্রাকৃতিক ও সমান আলো ব্যবহার করুন।'),t('Get close and keep the camera steady.','কাছ থেকে স্থির ক্যামেরায় ছবি নিন।'),t('Include healthy tissue next to the damaged area.','আক্রান্ত অংশের পাশের সুস্থ অংশও ছবিতে রাখুন।'),t('Avoid filters and distracting backgrounds.','ফিল্টার ও জটিল পটভূমি এড়িয়ে চলুন।')].map((tip,i)=><div className="tip" key={tip}><span>{i+1}</span>{tip}</div>)}</section></div>}</div>
+  {!vision&&localLeafAvailable&&<p className="helper">{t('Local leaf results are research screenings. Use a clear photo of one leaf from this plot.','স্থানীয় মডেল গবেষণামূলক। এই জমির একটি পাতার পরিষ্কার ছবি দিন।')}</p>}
+ </section><div className="stack">{result?<DoctorResult result={result} locale={locale} originalFile={file} originalPreview={preview} onUpdate={setResult}/>:<section className="panel result-placeholder"><ScanLine size={38}/><h3>{t('Photo result','ছবির ফলাফল')}</h3><p>{t('Your screening, possible conditions, model evidence and next steps will appear here.','পরীক্ষার ফল, সম্ভাব্য অবস্থা ও পরবর্তী করণীয় এখানে দেখুন।')}</p><span className="badge amber">{t('Uncertainty is part of the result','ফলাফলে অনিশ্চয়তা থাকে')}</span></section>}<section className="panel"><h3>{t('Photograph the affected area','আক্রান্ত অংশের ছবি তুলুন')}</h3>{[t('Use natural, even light.','প্রাকৃতিক ও সমান আলো ব্যবহার করুন।'),t('Get close and keep the camera steady.','কাছ থেকে স্থির ক্যামেরায় ছবি নিন।'),t('Include healthy tissue next to the damaged area.','আক্রান্ত অংশের পাশের সুস্থ অংশও ছবিতে রাখুন।'),t('Avoid filters and distracting backgrounds.','ফিল্টার ও জটিল পটভূমি এড়িয়ে চলুন।')].map((tip,i)=><div className="tip" key={tip}><span>{i+1}</span>{tip}</div>)}</section></div></div>
  <section className="panel"><h2>{t('Recent screenings','সাম্প্রতিক পরীক্ষা')} · {casesTotal}</h2>{casesError&&<p className="error" role="alert">{casesError}</p>}{casesFetching&&!cases.length?<p role="status">{t('Loading screenings…','পরীক্ষা লোড হচ্ছে…')}</p>:<CaseList cases={cases} locale={locale}/>}<CasePagination total={casesTotal} shown={cases.length} hasMore={casesHasMore} pending={casesFetching} onLoadMore={onLoadMore}/></section></>;
-}
-
-function PlantPartGuide({crop,locale}:{crop:string;locale:Locale}){
- const t=(en:string,bn:string)=>locale==='bn'?bn:en;
- if(crop!=='potato')return <div className="stack">
-  <h3>{t('What to document','?? ???????? ?????')}</h3>
-  <p>{t('Take a close-up of the affected area and a wider photo of the whole plant. Note when the damage started and whether it is spreading. Share these with your local agricultural extension office.','???????? ????? ??? ???? ??? ???? ????? ??? ?????? ????? ??? ???? ?????? ??? ???????? ?? ?? ???? ???????? ???? ?????????? ????? ??????')}</p>
-  <p>{t('Select Leaf to screen an affected leaf with the model.','???? ????? ???????? ???? ??????? ???? ???? ???? ????')}</p>
- </div>;
- return <div className="stack">
-  <h3>{t('Potato tuber rot guide','???? ???? ??? ???????? ??????????')}</h3>
-  <p>{t('Use these signs to narrow down what to report. Tuber checks are based on what you observe. The image model screens leaves.','???? ??????????? ?? ??????? ?? ????? ????? ????? ??????? ?????? ?????? ?????????? ????? ???????????? ??? ?????? ???? ?????? ????? ??? ??????? ????')}</p>
-  <ul>
-   <li>{t('Dry, sunken or wrinkled patches with white fuzz can fit Fusarium dry rot. Late blight can also cause dark sunken patches, especially if the field showed rapidly spreading leaf blight.','?????, ??? ?????? ?? ?????? ?????? ???? ???? ?????? ????? ??????????? ????? ??? ??? ????? ????? ????? ??? ????? ?????? ????? ??? ?????? ??? ???? ?????? ??? ?????')}</li>
-   <li>{t('Wet, mushy or leaking tissue suggests soft rot or secondary decay.','????, ??? ?? ?? ??? ??? ??? ??? ?? ??????? ????????? ????? ??? ?????')}</li>
-  </ul>
-  <h4>{t('What to do now','??? ?? ?????')}</h4>
-  <p>{t('Discard visibly moldy or rotting potatoes. Keep them out of food, sale and seed lots. Check nearby potatoes, clean the storage bin and keep sound potatoes dry and ventilated. If several tubers are affected or field symptoms are spreading, contact your local agricultural extension office.','???????? ??????????? ?? ??? ??? ???? ???? ?????, ?????? ? ????? ??? ???? ????? ?????? ????? ??? ??????? ????, ????? ???????? ???? ??? ???? ??? ????? ? ????? ????? ??? ??? ?????? ?????? ?????? ??? ???????? ??? ?? ????? ????? ?????? ???????? ???? ?????????? ????? ??????? ?????')}</p>
-  <a href="https://apps.extension.umn.edu/garden/diagnose/plant/vegetable/potato/tuberwhitefuzz.html" target="_blank" rel="noreferrer">{t('Tuber symptom reference','?????? ??????? ??????????')}</a>
-  <a href="https://blog-fruit-vegetable-ipm.extension.umn.edu/2019/10/potatoes-post-harvest-disorders-and.html" target="_blank" rel="noreferrer">{t('Potato storage and rot guidance','??? ??????? ? ???? ??????????')}</a>
- </div>;
 }
 
 export function DoctorResult({result,locale='en',imgUrl,imgError,originalFile,originalPreview,onUpdate}:{result:DoctorScreening;locale?:Locale;imgUrl?:string;imgError?:string;originalFile?:File;originalPreview?:string;onUpdate?:(updated:DoctorScreening)=>void}){
@@ -271,7 +250,7 @@ export function DoctorResult({result,locale='en',imgUrl,imgError,originalFile,or
   return <section className="panel result ui-reveal" aria-label="Screening result">
    {submittedPhoto}
    {imgError&&<p role="status">{imgError}</p>}
-   <span className="badge">Groq Vision · {a.subject}</span>
+   <p className="row wrap"><strong>{t('Identified in the photo','ছবিতে যা শনাক্ত হয়েছে')}</strong> · {a.subject}</p>
    <p>{result.plot_name||t('Screening preview','পরীক্ষার প্রাথমিক ফল')}</p>
    {result.save_notice&&<p role="status">{t('This result was not saved because the photo could not be matched to this plot.','ছবির ফসল জমির সঙ্গে মেলানো যায়নি। ফলটি শুধু এখানে দেখানো হচ্ছে।')}</p>}
    <h2>{heading}</h2>
@@ -307,7 +286,7 @@ export function DoctorResult({result,locale='en',imgUrl,imgError,originalFile,or
   conflicting_leaf_views:blightPattern
    ? t('The center and the full photo resembled different blight references. Photograph both sides of an affected leaf and the stem next to healthy tissue.','ছবির মাঝের অংশ ও পুরো ছবি ভিন্ন ধরনের ধসা রোগের নমুনার সঙ্গে মিলেছে। একটি আক্রান্ত পাতার দুই পিঠ ও সুস্থ অংশসহ কাণ্ডের ছবি তুলুন।')
    : t('The center and the full photo gave different results. Photograph one affected leaf against a plain background.','ছবির মাঝের অংশ ও পুরো ছবির ফল মেলেনি। সাদামাটা পটভূমিতে একটি আক্রান্ত পাতার ছবি তুলুন।'),
-  crop_mismatch:t('The model’s closest match was a different crop. Keep your crop selection if it is correct. Take a new photo with one affected leaf filling the frame.','মডেলটি অন্য ফসলের ছবির সঙ্গে বেশি মিল পেয়েছে। নির্বাচিত ফসল সঠিক হলে সেটিই রাখুন। একটি আক্রান্ত পাতা দিয়ে ফ্রেম ভরে নতুন ছবি তুলুন।'),model_disagreement:t('The two screening models disagreed. Ask an adviser to review the leaf.','দুটি মডেলের ফল মেলেনি। পাতাটি একজন কৃষি কর্মকর্তাকে দেখান।'),unconfirmed_leaf_screen:t('A second screening could not confirm the first result.','দ্বিতীয় পরীক্ষায় প্রথম ফলটি নিশ্চিত করা যায়নি।'),low_confidence:t('The model score did not meet the research screening threshold.','মডেলের স্কোর পরীক্ষার সীমা পূরণ করেনি।'),image_quality:t('The photo quality checks did not pass. Take a clearer photo.','ছবির মান যথেষ্ট নয়। আরও পরিষ্কার ছবি নিন।')};
+  crop_mismatch:t('The model’s closest match was a different crop. Check that the photo belongs to this plot. Take a new photo with one affected leaf filling the frame.','মডেলটি অন্য ফসলের ছবির সঙ্গে বেশি মিল পেয়েছে। ছবিটি এই জমির ফসলের কি না দেখুন। একটি আক্রান্ত পাতা দিয়ে ফ্রেম ভরে নতুন ছবি তুলুন।'),model_disagreement:t('The two screening models disagreed. Ask an adviser to review the leaf.','দুটি মডেলের ফল মেলেনি। পাতাটি একজন কৃষি কর্মকর্তাকে দেখান।'),unconfirmed_leaf_screen:t('A second screening could not confirm the first result.','দ্বিতীয় পরীক্ষায় প্রথম ফলটি নিশ্চিত করা যায়নি।'),low_confidence:t('The model score did not meet the research screening threshold.','মডেলের স্কোর পরীক্ষার সীমা পূরণ করেনি।'),image_quality:t('The photo quality checks did not pass. Take a clearer photo.','ছবির মান যথেষ্ট নয়। আরও পরিষ্কার ছবি নিন।')};
  return <section className="panel result ui-reveal" aria-label="Screening result">
   {submittedPhoto}{imgError&&<p role="status">{imgError}</p>}
   <span className="badge amber">{result.model.model_id==='agrodoctor-research-leaf'

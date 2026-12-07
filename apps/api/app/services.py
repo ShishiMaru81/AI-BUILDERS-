@@ -10,7 +10,7 @@ import math
 import os
 import re
 import threading
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP, localcontext
 from pathlib import Path
 from typing import Any, Protocol
@@ -135,6 +135,8 @@ class DemoWeatherProvider:
         meta = provenance(valid_from=v_from, valid_until=v_until)
         return dict(
             hourly=hourly,
+            recent_rain=dict(as_of=v_from, last_24h_mm=8, last_7d_mm=34),
+            conditions=dict(time=v_from, temperature_c=27, humidity_pct=78, wind_kmh=9),
             meta=meta,
             location={'lat': lat, 'lon': lon},
             valid_from=v_from,
@@ -143,6 +145,78 @@ class DemoWeatherProvider:
 
 
 class OpenMeteoProvider:
+    def daily_et0(self, lat: float, lon: float, day: date) -> tuple[float, float | None]:
+        weather = self._water_data(lat, lon, past_days=1, forecast_days=1)
+        return self._water_on(weather['daily'], day)
+
+    def irrigation_weather(
+        self, lat: float, lon: float, start: date, days: int,
+    ) -> tuple[list[tuple[date, float, float]], float | None]:
+        weather = self._water_data(lat, lon, past_days=0, forecast_days=days, include_current=True)
+        forecast = []
+        for offset in range(days):
+            day = start + timedelta(days=offset)
+            et0, rain = self._water_on(weather['daily'], day)
+            if rain is None:
+                raise ValueError('Missing or invalid forecast rainfall')
+            forecast.append((day, et0, rain))
+        return forecast, self._recent_precipitation(weather, start)
+
+    def _water_data(
+        self, lat: float, lon: float, *, past_days: int, forecast_days: int, include_current: bool = False,
+    ) -> dict:
+        fields = ('et0_fao_evapotranspiration', 'precipitation_sum')
+        params = dict(latitude=lat, longitude=lon, daily=','.join(fields),
+                      past_days=past_days, forecast_days=forecast_days, timezone='Asia/Dhaka',
+                      precipitation_unit='mm')
+        if include_current:
+            params['current'] = 'precipitation'
+        response = httpx.get(
+            'https://api.open-meteo.com/v1/forecast',
+            params=params,
+            timeout=8,
+        )
+        response.raise_for_status()
+        data = response.json()
+        daily = data['daily']
+        units = data['daily_units']
+        if not isinstance(daily, dict) or not isinstance(units, dict) or any(units.get(field) != 'mm' for field in fields):
+            raise ValueError('Unexpected daily weather units')
+        return data
+
+    @staticmethod
+    def _recent_precipitation(weather: dict, today: date) -> float | None:
+        current, units = weather.get('current'), weather.get('current_units')
+        if not isinstance(current, dict) or not isinstance(units, dict) or units.get('precipitation') != 'mm':
+            return None
+        raw_time, interval, amount = current.get('time'), current.get('interval'), current.get('precipitation')
+        if not isinstance(raw_time, str) or type(interval) is not int or not 0 < interval <= 3600:
+            return None
+        if type(amount) not in (float, int) or not math.isfinite(amount) or amount < 0:
+            return None
+        dhaka = timezone(timedelta(hours=6))
+        try:
+            stamp = datetime.fromisoformat(raw_time)
+        except ValueError:
+            return None
+        end = stamp.astimezone(dhaka) if stamp.tzinfo else stamp.replace(tzinfo=dhaka)
+        # The timestamp marks the end of the preceding accumulation interval.
+        if (end - timedelta(seconds=interval)).date() != today or end.date() != today:
+            return None
+        age = current_utc() - end
+        return amount if timedelta() <= age <= timedelta(hours=1) else None
+
+    @staticmethod
+    def _water_on(daily: dict, day: date) -> tuple[float, float | None]:
+        i = daily['time'].index(day.isoformat())
+        et0 = daily['et0_fao_evapotranspiration'][i]
+        rain = daily['precipitation_sum'][i]
+        if type(et0) not in (float, int) or not math.isfinite(et0) or not 0 <= et0 <= 30:
+            raise ValueError('Missing or invalid daily ET0')
+        if type(rain) not in (float, int) or not math.isfinite(rain) or rain < 0:
+            rain = None
+        return et0, rain
+
     def forecast(self, lat: float, lon: float) -> dict[str, Any]:
         r = httpx.get(
             'https://api.open-meteo.com/v1/forecast',
@@ -150,6 +224,8 @@ class OpenMeteoProvider:
                 latitude=lat,
                 longitude=lon,
                 hourly='precipitation',
+                current='temperature_2m,relative_humidity_2m,wind_speed_10m',
+                past_days=7,
                 forecast_days=4,
                 timezone='UTC',
             ),
@@ -157,7 +233,9 @@ class OpenMeteoProvider:
         )
         r.raise_for_status()
         start = current_utc().replace(minute=0, second=0, microsecond=0)
-        selected = _open_meteo_intervals(r.json(), start)
+        payload = r.json()
+        amounts = _precipitation_by_end(payload)
+        selected = _rain_intervals(amounts, start, 72)
         if not selected:
             raise ValueError('Incomplete forecast')
         v_from = start.isoformat()
@@ -178,6 +256,12 @@ class OpenMeteoProvider:
         )
         return dict(
             hourly=selected,
+            recent_rain=dict(
+                as_of=v_from,
+                last_24h_mm=_complete_rain_total(amounts, start, 24),
+                last_7d_mm=_complete_rain_total(amounts, start, 168),
+            ),
+            conditions=_current_conditions(payload),
             meta=meta,
             location={'lat': lat, 'lon': lon},
             valid_from=v_from,
@@ -185,8 +269,7 @@ class OpenMeteoProvider:
         )
 
 
-def _open_meteo_intervals(data: dict, start: datetime) -> list[dict]:
-    """Return complete intervals from the start of the current forecast hour."""
+def _precipitation_by_end(data: dict) -> dict[datetime, Any]:
     hourly = data.get('hourly') if isinstance(data, dict) else None
     units = data.get('hourly_units') if isinstance(data, dict) else None
     if not isinstance(hourly, dict) or not isinstance(units, dict) or units.get('precipitation') != 'mm':
@@ -203,15 +286,42 @@ def _open_meteo_intervals(data: dict, start: datetime) -> list[dict]:
         if end is None:
             raise ValueError('Invalid forecast timestamp')
         by_end[end] = None if end in by_end else amount
+    return by_end
 
+
+def _rain_intervals(by_end: dict[datetime, Any], start: datetime, hours: int) -> list[dict]:
     intervals = []
-    for index in range(72):
+    for index in range(hours):
         interval_start = start + timedelta(hours=index)
         amount = by_end.get(interval_start + timedelta(hours=1))
         if type(amount) not in (int, float) or amount < 0 or not math.isfinite(amount):
             break
         intervals.append(dict(time=interval_start.isoformat(), rain_mm=amount))
     return intervals
+
+
+def _complete_rain_total(by_end: dict[datetime, Any], end: datetime, hours: int) -> float | None:
+    window = _rain_intervals(by_end, end - timedelta(hours=hours), hours)
+    return round(sum(point['rain_mm'] for point in window), 1) if len(window) == hours else None
+
+
+def _current_conditions(payload: dict) -> dict[str, Any] | None:
+    current, units = payload.get('current'), payload.get('current_units')
+    if not isinstance(current, dict) or not isinstance(units, dict):
+        return None
+    timestamp = parse_iso_utc(current.get('time')) if isinstance(current.get('time'), str) else None
+    if timestamp is None:
+        return None
+    conditions = {'time': timestamp.isoformat()}
+    for source, name, unit, low, high in (
+        ('temperature_2m', 'temperature_c', '°C', -100, 70),
+        ('relative_humidity_2m', 'humidity_pct', '%', 0, 100),
+        ('wind_speed_10m', 'wind_kmh', 'km/h', 0, 500),
+    ):
+        value = current.get(source)
+        if units.get(source) == unit and type(value) in (int, float) and low <= value <= high:
+            conditions[name] = value
+    return conditions if len(conditions) > 1 else None
 
 
 def preparedness(forecast: dict[str, Any], horizon: int = 48, low_lying: bool = False) -> dict[str, Any]:

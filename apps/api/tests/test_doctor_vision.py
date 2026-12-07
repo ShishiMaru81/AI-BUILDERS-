@@ -62,6 +62,46 @@ def test_other_crop_preview_and_plot_mismatch(client, session, monkeypatch):
     assert client.get('/api/v1/doctor/cases').json()['total'] == 0
 
 
+def test_automatic_identity_controls_plot_saving(client, session, monkeypatch):
+    from app.doctor_models import DoctorRegistry
+    monkeypatch.setattr(DoctorRegistry, 'infer', lambda *_: {'classification': {'alternatives': []}})
+    form = {'plot_id': session['plot_id'], 'crop': 'auto', 'plant_part': 'auto'}
+    provider(monkeypatch, finding(subject='Potato tuber', detected_crop='potato', crop_match='match',
+                                  produce_finding='internal_breakdown'))
+    mismatch = upload(client, **form).json()
+    assert mismatch['crop'] == 'potato'
+    assert mismatch['assessment']['crop_match'] == 'mismatch'
+    assert mismatch['classification']['top_label'] == 'Possible internal decay'
+    assert mismatch['save_notice'] == 'plot_crop_unconfirmed' and 'id' not in mismatch
+
+    provider(monkeypatch, finding(subject='Unclear subject', detected_crop='tomato',
+                                  part='unknown', outcome='uncertain'))
+    unknown = upload(client, **form).json()
+    assert unknown['assessment']['crop_match'] == 'unknown' and 'id' not in unknown
+
+    provider(monkeypatch, finding(subject='Tomato leaf', detected_crop='tomato', part='leaf',
+                                  crop_match='unknown', condition='Possible early blight',
+                                  marker='concentric_rings'))
+    match = upload(client, **form).json()
+    assert match['crop'] == 'tomato' and match['assessment']['part'] == 'leaf'
+    assert match['assessment']['crop_match'] == 'match'
+    assert client.get('/api/v1/doctor/cases/' + match['id']).json()['crop'] == 'tomato'
+
+
+def test_automatic_leaf_screen_abstains_when_crop_models_conflict(client, session, monkeypatch):
+    from app.doctor_models import DoctorRegistry
+    provider(monkeypatch, finding(subject='Tomato leaf', detected_crop='tomato', part='leaf'))
+    monkeypatch.setattr(DoctorRegistry, 'infer', lambda *_: {
+        'model': {'version': 'leaf-check'},
+        'classification': {'rejection_reason': 'crop_mismatch',
+                           'alternatives': [{'label': 'Potato___Early_blight', 'score': .91}]},
+    })
+    result = upload(client, plot_id=session['plot_id'], crop='auto').json()
+    assert result['crop'] == 'auto' and 'id' not in result
+    assert result['classification']['rejection_reason'] == 'crop_identity_disagreement'
+    assert result['assessment']['condition'] is None
+
+
 def test_research_leaf_preview_stays_local_and_unsaved(client, session, monkeypatch):
     from app.doctor_models import DoctorRegistry
 

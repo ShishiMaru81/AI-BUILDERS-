@@ -37,6 +37,29 @@ def test_intervals_align_to_current_hour_across_midnight(monkeypatch):
     assert data['hourly'][23] == {'time': (START + 23*HOUR).isoformat(), 'rain_mm':10}
 
 
+def test_recent_rain_uses_only_complete_elapsed_hours(monkeypatch):
+    def extend(data):
+        times = [(START - i * HOUR).strftime('%Y-%m-%dT%H:%M') for i in range(167, 0, -1)]
+        data['hourly']['time'] = times + data['hourly']['time']
+        data['hourly']['precipitation'] = [1] * 167 + data['hourly']['precipitation']
+        data['current'] = {'time': START.isoformat(), 'temperature_2m': 26,
+                           'relative_humidity_2m': 73, 'wind_speed_10m': 9}
+        data['current_units'] = {'temperature_2m': '°C', 'relative_humidity_2m': '%', 'wind_speed_10m': 'km/h'}
+
+    data = provider_data(monkeypatch, extend)
+    assert data['recent_rain'] == {'as_of': START.isoformat(), 'last_24h_mm': 113, 'last_7d_mm': 257}
+    assert data['conditions'] == {'time': START.isoformat(), 'temperature_c': 26, 'humidity_pct': 73, 'wind_kmh': 9}
+    assert services.preparedness(data, 48)['total_mm'] == 10
+
+
+def test_missing_past_weather_does_not_turn_into_zero_rain_or_block_forecast(monkeypatch):
+    data = provider_data(monkeypatch)
+    assert data['recent_rain']['last_24h_mm'] is None
+    assert data['recent_rain']['last_7d_mm'] is None
+    assert data['conditions'] is None
+    assert services.preparedness(data, 48)['total_mm'] == 10
+
+
 @pytest.mark.parametrize('bad', [None, '0', True, -1])
 def test_missing_or_invalid_later_values_only_block_incomplete_horizons(monkeypatch, bad):
     def change(data):

@@ -62,21 +62,23 @@ test('the account headline rises phrase by phrase and stays readable in reduced 
   expect(dimensions.content).toBeLessThanOrEqual(dimensions.viewport);
 });
 
-test('FloodCrop and Farm tools animate loaded content and respect reduced motion', async({page,request})=>{
+test('workspace navigation keeps the session and respects reduced motion', async({page,request})=>{
   const demo=await request.post(api+'/auth/demo',{data:{}});
   expect(demo.ok()).toBeTruthy();
   const {token}=await demo.json();
   try {
     await page.addInitScript(value=>localStorage.setItem('agrosphere-token',value),token);
-    await page.goto('/en/floodcrop');
-    const total=page.locator('.rain-total');
-    await expect(total).toBeVisible();
-    await expect(total).toHaveCSS('animation-name','ui-rise');
-    await expect(page.locator('.rain-result-chart .recharts-area')).toHaveCSS('animation-name','chart-sweep');
+    await page.goto('/en/market');
+    await expect(page.getByRole('heading',{name:'Compare selling prices',exact:true})).toBeVisible();
+    const sessionRequests:string[]=[];
+    page.on('request',request=>{if(request.url().endsWith('/api/v1/me')) sessionRequests.push(request.url());});
+    const main=page.locator('#main-content');
+    await expect(main).toHaveCSS('animation-name','workspace-fade-in');
+    await page.locator('.farm-rail').getByRole('link',{name:'Farm records',exact:true}).click();
+    await expect(page.getByRole('heading',{name:'Farm records',exact:true})).toBeVisible();
+    expect(sessionRequests).toEqual([]);
     await page.emulateMedia({reducedMotion:'reduce'});
-    await expect(total).toHaveCSS('animation-name','none');
-    await expect(page.locator('.rain-result-chart .recharts-area')).toHaveCSS('animation-name','none');
-    await page.goto('/en/farm-tools');
+    await expect(main).toHaveCSS('animation-name','none');
     await page.getByRole('link',{name:'Cash ledger',exact:true}).click();
     await expect(page.getByRole('heading',{name:'Plot cash ledger'})).toBeVisible();
     await expect(page.locator('.ui-plot-panel')).toHaveCSS('animation-name','none');

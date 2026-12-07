@@ -33,11 +33,11 @@ Epilogue and Noto Sans Bengali are self-hosted alongside their licenses. The hom
 
 ## Layout
 
-Home puts the crop camera, plot choice and sample-data context into the panorama. Rain, prices and farm records sit directly below. More exposes lower-frequency tools. The signup portrait sits in the desktop rail and mobile More menu. On account access, the form stays easy to reach on a phone.
+Home puts the crop camera, plot choice and sample-data context into the panorama. The selected plot’s weather, selling prices and farm records sit below. More exposes lower-frequency tools. The signup portrait sits in the desktop rail and mobile More menu. On account access, the form stays easy to reach on a phone.
 
 ## Components
 
-Sign-in and signup share a masthead and stable form position. Signup uses one address and inline warnings. Sample weather and selling prices carry their source link. The phone dock and desktop rail keep the same primary destinations.
+Sign-in uses a split layout. Signup opens in a centered, scrollable dialog with one address and inline warnings. Sample weather and selling prices carry their source link. The phone dock and desktop rail keep the same primary destinations.
 
 ## Motion
 
@@ -51,4 +51,4 @@ Built-in ImageGen created the landscape, which was converted to `apps/web/public
 
 ## Account cover
 
-Sign-in and signup share `apps/web/public/account-harvest-cover.webp`, a portrait of a Bangladeshi farmer harvesting tomatoes, created with built-in ImageGen. The desktop crop includes the basket and the mobile crop keeps the farmer’s face beside the headline. The adjacent provenance file records the exact generation prompt.
+The sign-in cover uses `apps/web/public/account-harvest-cover.webp`, a portrait of a Bangladeshi farmer harvesting tomatoes, created with built-in ImageGen. The desktop crop includes the basket and the mobile crop keeps the farmer’s face beside the headline. The adjacent provenance file records the exact generation prompt.

@@ -1,6 +1,31 @@
-import {test,expect} from '@playwright/test';
+import {test,expect,type Page} from '@playwright/test';
 const api=process.env.E2E_API_URL||'http://127.0.0.1:8300/api/v1';
 const photo={name:'leaf.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')};
+async function visionCapabilities(page:Page) {
+ await page.route('**/doctor/capabilities',async route=>{
+  const capabilities=await (await route.fetch()).json();
+  await route.fulfill({json:{...capabilities,provider:'groq',automatic_crop_detection:true}});
+ });
+}
+
+async function previewPotato(page:Page) {
+ await visionCapabilities(page);
+ await page.route('**/doctor/cases',async route=>{
+  if(route.request().method()!=='POST')return route.continue();
+  await route.fulfill({json:{
+   crop:'potato', assessment:{subject:'Potato leaf',part:'leaf',outcome:'uncertain',signs:[],
+    explanation:'Retake the photo.',uncertainty:'Unable to resolve the cause.'},
+   classification:{top_label:'unknown',abstained:true},model:{version:'test-vision'},advice:['Retake the photo.'],
+  }});
+ });
+}
+
+async function uploadCropPhoto(page:Page) {
+ await expect(page.getByRole('button',{name:'Choose a photo'})).toBeEnabled();
+ await page.getByLabel('Upload crop photo',{exact:true}).setInputFiles(photo);
+ await page.getByRole('button',{name:/^Screen (?:photo|& save observation)$/}).click();
+}
+
 test('new farmer recovers the farm list, creates a farm and saves a potato plot in AgroDoctor',async({page,request})=>{
  const reg=await request.post(api+'/auth/demo',{data:{name:'Farm selector test'}});
  expect(reg.ok()).toBeTruthy();
@@ -13,8 +38,9 @@ test('new farmer recovers the farm list, creates a farm and saves a potato plot 
  let unavailable=true;
  await page.route('**/api/v1/farms',route=>unavailable&&route.request().method()==='GET'
    ?route.fulfill({status:503,json:{message:'temporarily unavailable'}}):route.continue());
+ await previewPotato(page);
  await page.goto('/en/agrodoctor');
- await page.getByLabel('Screening crop',{exact:true}).selectOption('potato');
+ await uploadCropPhoto(page);
  const retry=page.getByRole('button',{name:'Retry loading farms'});
  await expect(retry).toBeVisible({timeout:15000});
  await expect(page.getByLabel('New crop plot farm')).toHaveCount(0);
@@ -26,22 +52,23 @@ test('new farmer recovers the farm list, creates a farm and saves a potato plot 
  const farm=page.getByLabel('New crop plot farm');
  await expect(farm.locator('option:checked')).toHaveText('My first farm');
  await page.getByLabel('New crop plot name').fill('FF');
+ const created=page.waitForResponse(response=>response.url()===api+'/plots'&&response.request().method()==='POST');
  await page.getByRole('button',{name:'Create crop plot'}).click();
- await expect(page.getByLabel('Screening plot',{exact:true}).locator('option:checked')).toHaveText('FF');
+ expect((await created).ok()).toBeTruthy();
+ const saved=await (await request.get(api+'/plots',{headers})).json();
+ expect(saved).toEqual(expect.arrayContaining([expect.objectContaining({name:'FF',crop:'potato'})]));
 });
-test('catalog, plot creation, crop identity and stale upload protection',async({page,request})=>{
+test('switching plots discards the previous upload and ignores its late response',async({page,request})=>{
  const session=await (await request.post(api+'/auth/demo',{data:{}})).json();
  await page.addInitScript(token=>localStorage.setItem('agrosphere-token',token),session.token);
  const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
  await page.goto('/en/agrodoctor');
- await expect(page.getByLabel('Screening crop',{exact:true})).toBeEnabled();
- await expect(page.getByLabel('Screening crop',{exact:true}).locator('option')).toHaveCount(2);
- for(const crop of ['potato']){
-  await page.getByLabel('Screening crop',{exact:true}).selectOption(crop);
-  await page.getByLabel('New crop plot name',{exact:true}).fill(crop+' test plot');
-  await page.getByRole('button',{name:'Create crop plot'}).click();
-  await expect(page.getByLabel('Screening plot',{exact:true})).toContainText(crop+' test plot');
- }
+ await expect(page.getByLabel('Screening crop',{exact:true})).toHaveCount(0);
+ const headers={Authorization:'Bearer '+session.token};
+ const [farm]=await (await request.get(api+'/farms',{headers})).json();
+ const potato=await (await request.post(api+'/plots',{headers,data:{farm_id:farm.id,name:'Potato plot',crop:'potato',area_acres:'1'}})).json();
+ await page.getByText('Switch farm plot',{exact:true}).click();
+ await page.getByLabel('Select plot',{exact:true}).selectOption(potato.id);
  await page.locator('input[aria-label="Upload leaf photo"], input[aria-label="Upload crop photo"]').setInputFiles(photo);
  let started=false;
  await page.route('**/doctor/cases',async route=>{
@@ -52,7 +79,7 @@ test('catalog, plot creation, crop identity and stale upload protection',async({
  });
  await page.getByRole('button',{name:'Screen & save observation'}).click();
  await expect.poll(()=>started).toBe(true);
- await expect(page.getByLabel('Screening crop',{exact:true})).toBeDisabled();
+ await expect(page.getByRole('button',{name:'Checking image…'})).toBeDisabled();
  const preview=page.getByAltText(/Selected (?:leaf for screening|crop photo)/);
  const selectedPreview=await preview.getAttribute('src');
  await page.locator('.dropzone').evaluate(element=>{
@@ -60,51 +87,30 @@ test('catalog, plot creation, crop identity and stale upload protection',async({
   element.dispatchEvent(new DragEvent('drop',{bubbles:true,dataTransfer:data}));
  });
  await expect(preview).toHaveAttribute('src',selectedPreview!);
- await page.getByText('Switch farm plot',{exact:true}).click();
  await page.getByLabel('Select plot',{exact:true}).selectOption(session.plot_id);
- await expect(page.getByLabel('Screening crop',{exact:true})).toHaveValue('tomato');
  await page.waitForTimeout(1800);
  await expect(page.getByText('OLD-UPLOAD')).toHaveCount(0);
  await expect(page.getByRole('button',{name:'Screen & save observation'})).toBeDisabled();
  expect(errors).toEqual([]);
 });
 
-test('non-tomato crops can be screened without creating a plot',async({page,request})=>{
+test('a detected potato leaf can be previewed without a plot',async({page,request})=>{
  const session=await (await request.post(api+'/auth/demo',{data:{}})).json();
  const headers={Authorization:'Bearer '+session.token};
+ const [farm]=await (await request.get(api+'/farms',{headers})).json();
+ expect((await request.delete(api+'/farms/'+farm.id,{headers})).ok()).toBeTruthy();
  await page.addInitScript(token=>localStorage.setItem('agrosphere-token',token),session.token);
+ await previewPotato(page);
  await page.goto('/en/agrodoctor');
- await expect(page.getByLabel('Screening crop',{exact:true})).toHaveValue('tomato');
- for(const crop of ['potato']){
-  await page.getByLabel('Screening crop',{exact:true}).selectOption(crop);
-  const capabilities=await (await request.get(api+'/doctor/capabilities')).json();
-  if(capabilities.provider==='groq')await page.route('**/api/v1/doctor/cases',route=>{
-    const upload=route.request();
-    if(upload.method()==='POST'&&!upload.postDataBuffer()?.includes(Buffer.from('name="screening_mode"'))) {
-      return route.fulfill({status:503,json:{code:'VISION_UNAVAILABLE',message:'Vision is temporarily unavailable.'}});
-    }
-    return route.continue();
-  });
-  await page.locator('input[aria-label="Upload leaf photo"], input[aria-label="Upload crop photo"]').setInputFiles(photo);
-  const scanned=page.waitForResponse(response=>response.url().endsWith('/doctor/cases')&&response.request().method()==='POST'&&response.ok());
-  await page.getByRole('button',{name:'Screen photo',exact:true}).click();
-  if(capabilities.provider==='groq')await page.getByRole('button',{name:'This is a leaf · use local screening'}).click();
-  const response=await scanned;
-  expect(response.ok()).toBeTruthy();
-  expect(await response.json()).toMatchObject({crop});
-  await expect(page.getByRole('region',{name:'Screening result'})).toContainText('Screening preview');
-  if(crop==='potato'){
-   const result=page.getByRole('region',{name:'Screening result'});
-   await expect(result.getByRole('heading',{name:'Compare these symptoms on the plant'})).toHaveCount(0);
-   await expect(result.getByText('Look for dark, irregular patches',{exact:false}).first()).not.toBeVisible();
-   await result.getByText('Check for other potato leaf problems').click();
-   await expect(result.getByRole('heading',{name:/potato leafroll/})).toBeVisible();
-   await expect(result.getByRole('heading',{name:/virus-like mosaic/})).toBeVisible();
-   await expect(result.getByRole('heading',{name:/blackleg/})).toBeVisible();
-  }
- }
- const history=await request.get(api+'/doctor/cases',{headers});
- expect((await history.json()).total).toBe(0);
+ await uploadCropPhoto(page);
+ const result=page.getByRole('region',{name:'Screening result'});
+ await expect(result).toContainText('Potato leaf');
+ await expect(result).toContainText('Screening preview');
+ await result.getByText('Check for other potato leaf problems').click();
+ await expect(result.getByRole('heading',{name:/potato leafroll/})).toBeVisible();
+ await expect(result.getByRole('heading',{name:/virus-like mosaic/})).toBeVisible();
+ await expect(result.getByRole('heading',{name:/blackleg/})).toBeVisible();
+ expect((await (await request.get(api+'/doctor/cases',{headers})).json()).total).toBe(0);
 });
 
 test('history loads older records and clears when plots change',async({page,request})=>{
@@ -154,6 +160,7 @@ test('unavailable crop model disables screening',async({page,request})=>{
   const response=await route.fetch();const data=await response.json();
   data.provider='local';
   data.research_leaf_model=null;
+  data.research_produce_model=null;
   data.crops=data.crops.map((crop:Record<string,unknown>)=>({...crop,available:false}));
   await route.fulfill({json:data});
  });
@@ -169,10 +176,11 @@ test('delayed plot creation respects a newer selected plot',async({page,request}
  const farms=await (await request.get(api+'/farms',{headers})).json();
  const second=await (await request.post(api+'/plots',{headers,data:{farm_id:farms[0].id,name:'Other rice plot',crop:'rice',area_acres:'1'}})).json();
  await page.addInitScript(token=>localStorage.setItem('agrosphere-token',token),session.token);
+ await previewPotato(page);
  await page.goto('/en/agrodoctor');
  await page.getByText('Switch farm plot',{exact:true}).click();
  await page.getByLabel('Select plot',{exact:true}).selectOption(session.plot_id);
- await page.getByLabel('Screening crop',{exact:true}).selectOption('potato');
+ await uploadCropPhoto(page);
  await page.getByLabel('New crop plot name',{exact:true}).fill('Delayed potato plot');
  let started=false;
  await page.route('**/api/v1/plots',async route=>{
@@ -186,8 +194,7 @@ test('delayed plot creation respects a newer selected plot',async({page,request}
  await page.getByLabel('Select plot',{exact:true}).selectOption(second.id);
  await page.waitForTimeout(1800);
  await expect(page.getByLabel('Select plot',{exact:true})).toHaveValue(second.id);
- await expect(page.getByLabel('Screening crop',{exact:true})).toHaveValue('tomato');
- await expect(page.getByLabel('Screening plot',{exact:true})).toHaveValue('');
+ await expect(page.getByLabel('Matching plot',{exact:true})).toHaveCount(0);
 });
 
 test('photo controls wait for the initial owned plot',async({page,request})=>{
@@ -202,7 +209,7 @@ test('photo controls wait for the initial owned plot',async({page,request})=>{
 });
 
 
-test('vision offers only tomato and potato and shows evidence without a plot', async ({page, request}) => {
+test('vision identifies produce with no crop dropdown and shows evidence on a mismatched plot', async ({page, request}) => {
  const session = await (await request.post(api+'/auth/demo', {data:{}})).json();
  await page.addInitScript(token => localStorage.setItem('agrosphere-token', token), session.token);
  await page.route('**/doctor/capabilities', async route => {
@@ -213,8 +220,9 @@ test('vision offers only tomato and potato and shows evidence without a plot', a
  await page.route('**/doctor/cases', async route => {
   if (route.request().method() !== 'POST') return route.continue();
   const form = route.request().postDataBuffer()?.toString('latin1') || '';
-  expect(form).toContain('name="crop"\r\n\r\npotato');
-  expect(form).not.toContain('name="plot_id"');
+  expect(form).toContain('name="crop"\r\n\r\nauto');
+  expect(form).toContain('name="plant_part"\r\n\r\nauto');
+  expect(form).toContain(session.plot_id);
   await route.fulfill({json:{
    crop:'potato', classification:{top_label:'Possible internal decay'}, model:{version:'test-vision'},
    assessment:{subject:'Potato tuber', outcome:'possible_condition', condition:'Possible internal decay',
@@ -223,15 +231,9 @@ test('vision offers only tomato and potato and shows evidence without a plot', a
   }});
  });
  await page.goto('/en/agrodoctor');
- await expect(page.getByLabel('Screening plot', {exact:true})).toHaveValue(session.plot_id);
- const crops=page.getByLabel('Screening crop', {exact:true});
- await expect(crops.locator('option')).toHaveCount(2);
- await expect(crops.locator('option[value="tomato"]')).toHaveCount(1);
- await expect(crops.locator('option[value="potato"]')).toHaveCount(1);
- await crops.selectOption('potato');
+ await expect(page.getByLabel('Screening crop',{exact:true})).toHaveCount(0);
  await expect(page.getByText(/(?:Standard screening sends the photo|Screening sends this photo) to Groq/)).toBeVisible();
- await page.getByLabel('Upload crop photo', {exact:true}).setInputFiles(photo);
- await page.getByRole('button', {name:'Screen photo', exact:true}).click();
+ await uploadCropPhoto(page);
  const result = page.getByRole('region', {name:'Screening result'});
  await expect(result).toContainText('Dark patches under the skin.');
  await expect(result).toContainText(explanation);
@@ -252,15 +254,14 @@ test('cloud outage offers a local retry only after the farmer confirms a leaf', 
   uploads.push(body);
   if(uploads.length===1)return route.fulfill({status:503,json:{code:'VISION_UNAVAILABLE',message:'Groq vision is unavailable.'}});
   await route.fulfill({json:{
-   crop:'potato',status:'unable_to_classify',fallback_reason:'vision_unavailable',
+   crop:'tomato',status:'unable_to_classify',fallback_reason:'vision_unavailable',
    classification:{top_label:'unknown',abstained:true,score:null,alternatives:[],rejection_reason:'conflicting_leaf_views',pattern_hint:'blight_like'},
    model:{version:'local-research',available:true},quality_flags:[],meta:{mode:'MIXED'},advice:['Take a second photo.'],
   }});
  });
  await page.goto('/en/agrodoctor');
- await page.getByLabel('Screening crop',{exact:true}).selectOption('potato');
  await page.getByLabel('Upload crop photo',{exact:true}).setInputFiles(photo);
- await page.getByRole('button',{name:'Screen photo',exact:true}).click();
+ await page.getByRole('button',{name:'Screen & save observation',exact:true}).click();
  await expect(page.getByRole('alert').filter({hasText:'unavailable'})).toBeVisible();
  await page.getByRole('button',{name:'This is a leaf · use local screening'}).click();
  const result=page.getByRole('region',{name:'Screening result'});
@@ -272,7 +273,7 @@ test('cloud outage offers a local retry only after the farmer confirms a leaf', 
  expect(uploads[1]).toContain('name="plant_part"\r\n\r\nleaf');
  expect(uploads[1]).toContain('name="screening_mode"\r\n\r\nlocal_leaf');
  for(const body of uploads){
-  expect(body).toContain('filename="leaf.png"');expect(body).not.toContain('name="plot_id"');
+  expect(body).toContain('filename="leaf.png"');expect(body).toContain(session.plot_id);
  }
 });
 
@@ -295,14 +296,13 @@ test('explicit produce stays in vision mode and shows the image finding before g
    advice:['Check nearby tubers.']}});
  });
  await page.goto('/en/agrodoctor');
- await page.getByLabel('Screening crop',{exact:true}).selectOption('potato');
  await page.getByText('Add symptoms or a note (optional)',{exact:true}).click();
  await page.getByRole('radio',{name:'Fruit, vegetable or tuber'}).check();
  await page.getByLabel('Upload crop photo',{exact:true}).setInputFiles(photo);
- await page.getByRole('button',{name:'Screen photo',exact:true}).click();
+ await page.getByRole('button',{name:'Screen & save observation',exact:true}).click();
  await expect(page.getByRole('alert').filter({hasText:'2 seconds'})).toBeVisible();
  await expect(page.getByRole('button',{name:'This is a leaf · use local screening'})).toHaveCount(0);
- await page.getByRole('button',{name:'Screen photo',exact:true}).click();
+ await page.getByRole('button',{name:'Screen & save observation',exact:true}).click();
  const result=page.getByRole('region',{name:'Screening result'});
  await expect(result.getByRole('heading',{level:2}).first()).toHaveText('Rough raised skin patches');
  await expect(result).toContainText('The skin changes can resemble scab.');

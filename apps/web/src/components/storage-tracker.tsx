@@ -21,22 +21,24 @@ function BatchCard({batch, today, locale, t, write, busy}: Tools & {batch:Batch;
       <summary>{t('Log a storage event','সংরক্ষণের ঘটনা লিখুন')}</summary>
       <form onSubmit={e=>{
         e.preventDefault();
+        if(kind!=='inspection'&&batch.remaining_kg<=0)return;
         const form=e.currentTarget, body=fields(form);
         void write(url,'POST',{...body,kind,quantity_kg:kind==='inspection'?null:body.quantity_kg})
           .then(ok=>{if(ok)form.reset();});
       }}>
         <div className="form-grid">
           <label>{t('Event type','ঘটনার ধরন')}<select value={kind} onChange={e=>setKind(e.target.value)}>
-            {movements.map(([id,en,bn])=><option key={id} value={id}>{t(en,bn)}</option>)}
+            {movements.map(([id,en,bn])=><option key={id} value={id} disabled={id!=='inspection'&&batch.remaining_kg<=0}>{t(en,bn)}</option>)}
           </select></label>
           <label>{t('Observation or reason','পর্যবেক্ষণ বা কারণ')}<input name="label" required maxLength={100}/></label>
           <label>{t('Event date','ঘটনার তারিখ')}<input name="date" type="date" required min={batch.stored_on} max={today} defaultValue={today}/></label>
-          {kind!=='inspection'&&<label>{t('Weight (kg)','ওজন (কেজি)')}<input name="quantity_kg" required type="number" min=".001" max={batch.remaining_kg} step=".001"/></label>}
+          {kind!=='inspection'&&batch.remaining_kg>0&&<label>{t('Weight (kg)','ওজন (কেজি)')}<input name="quantity_kg" required type="number" min=".001" max={batch.remaining_kg} step=".001"/></label>}
         </div>
-        <button className="btn secondary" disabled={busy}>{t('Save event','ঘটনা সংরক্ষণ করুন')}</button>
+        {batch.remaining_kg<=0&&<p>{t('There is no stock left to remove or record as a loss.','সরানোর বা ক্ষতি হিসেবে লেখার মতো মজুত অবশিষ্ট নেই।')}</p>}
+        <button className="btn secondary" disabled={busy||(kind!=='inspection'&&batch.remaining_kg<=0)}>{t('Save event','ঘটনা সংরক্ষণ করুন')}</button>
       </form>
     </details>
-    {!!batch.events.length&&<ul className="farm-tool-list">{[...batch.events].reverse().map(event=><li key={event.id}>
+    {!!batch.events.length&&<ul className="farm-tool-list">{[...batch.events].reverse().sort((a,b)=>b.date.localeCompare(a.date)).map(event=><li key={event.id}>
       <span><strong>{event.label}</strong><small>{day(event.date,locale)} · {movements.map(([id,en,bn])=>id===event.kind?t(en,bn):null)} {event.quantity_kg&&kg(event.quantity_kg)}</small></span>
       <button type="button" className="text-link" disabled={busy} onClick={()=>{
         if(window.confirm(t('Delete this storage event?','এই ঘটনা মুছবেন?')))void write(url+'/'+event.id,'DELETE');

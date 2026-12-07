@@ -226,6 +226,8 @@ export type Price = {
 
 export type Weather = {
   hourly: {time: string; rain_mm: number}[];
+  recent_rain?: {as_of: string; last_24h_mm: number | null; last_7d_mm: number | null};
+  conditions?: {time: string; temperature_c?: number; humidity_pct?: number; wind_kmh?: number} | null;
   meta: Meta;
   total_mm: number;
   level: string;

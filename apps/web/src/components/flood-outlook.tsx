@@ -1,134 +1,173 @@
 'use client';
 
-import {useState, type CSSProperties} from 'react';
+import Link from 'next/link';
+import {useState} from 'react';
 import {useQuery} from '@tanstack/react-query';
-import {ArrowUpRight, CheckCircle2, CloudRain, MapPin} from 'lucide-react';
+import {CloudRain, Info, MapPin, RefreshCw} from 'lucide-react';
 import {Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis} from 'recharts';
 import {formatTime, request} from '@/lib/api';
 import type {Farm, Plot, Weather} from '@/lib/types';
-import {FarmLocationEditor} from './location-picker';
-import styles from './flood-motion.module.css';
 
-type Mode = 'LIVE' | 'DEMO';
+type Props = {
+  locale: 'en' | 'bn';
+  plot?: Plot;
+  farm?: Farm;
+  demo: boolean;
+  loading: boolean;
+  locationFailed: boolean;
+  retryLocation: () => void;
+  busy: boolean;
+  perform: (action: () => Promise<unknown>, message?: string) => Promise<void>;
+};
 
-function RainScene({hasRain}: {hasRain: boolean}) {
-  return <div className={styles.scene} aria-hidden="true" data-testid="rain-outlook-scene">
-    <span className={styles.hills}/>
-    <span className={styles.fields}/>
-    <span className={styles.cloud}/>
-    {hasRain&&<span className={styles.rain} data-testid="rain-outlook-streaks"/>}
-  </div>;
-}
-
-export function FloodOutlook({plot, farm, busy, perform, locale}: {
-  plot: Plot; farm: Farm; busy: boolean; locale: 'en'|'bn';
-  perform: (fn:()=>Promise<unknown>, message?:string)=>Promise<void>;
-}) {
-  const t=(en:string,bn:string)=>locale==='bn'?bn:en;
-  const [horizon,setHorizon]=useState(48);
-  const [source,setSource]=useState<Mode>();
-  const hasLocation=Boolean(farm.location_consent && farm.latitude!=null && farm.longitude!=null);
-  const mode:Mode=hasLocation?(source??'LIVE'):'DEMO';
-  const [editingLocation,setEditingLocation]=useState(false);
-  const forecast=useQuery({
-    queryKey:['weather',plot.id,farm.id,farm.latitude,farm.longitude,horizon,mode,plot.low_lying],
-    queryFn:({signal})=>request<Weather>(`/flood/plots/${plot.id}/outlook?horizon_hours=${horizon}&mode=${mode}`,{signal}),
-    staleTime:300000,retry:false,
+export function PlotWeather({locale, plot, farm, demo, loading, locationFailed, retryLocation, busy, perform}: Props) {
+  const bn = locale === 'bn';
+  const t = (en: string, text: string) => bn ? text : en;
+  const numbers = new Intl.NumberFormat(bn ? 'bn-BD' : 'en-BD', {maximumFractionDigits: 1});
+  const units = t('mm', 'মিমি');
+  const [horizon, setHorizon] = useState(48);
+  const [details, setDetails] = useState(false);
+  const hasLocation = Boolean(farm?.location_consent && farm.latitude != null && farm.longitude != null);
+  const mode = hasLocation ? 'LIVE' : 'DEMO';
+  const enabled = Boolean(plot && farm && !locationFailed && (hasLocation || demo));
+  const forecast = useQuery({
+    queryKey: ['weather', plot?.id, farm?.id, farm?.latitude, farm?.longitude, horizon, mode, plot?.low_lying],
+    queryFn: ({signal}) => request<Weather>(
+      '/flood/plots/' + encodeURIComponent(plot!.id) + '/outlook?horizon_hours=' + horizon + '&mode=' + mode,
+      {signal},
+    ),
+    staleTime: 300_000,
+    enabled,
+    retry: false,
   });
-  const data=forecast.isError?undefined:forecast.data;
-  const expired=data?.is_expired||data?.meta.freshness==='expired';
-  const hourly=data?.hourly.slice(0,horizon);
-  const windowStart=data?.valid_from??hourly?.[0]?.time;
-  const lastSlot=hourly?.at(-1)?.time;
-  const windowEnd=data?.horizon_valid_until??(lastSlot?new Date(new Date(lastSlot).getTime()+3600000).toISOString():undefined);
-  const forecastKey=`${mode}:${horizon}:${data?.meta.retrieved_at ?? ''}`;
-  const clock=new Intl.DateTimeFormat(locale==='bn'?'bn-BD':'en-BD',{
-    weekday:'short',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Dhaka',
+  const data = enabled && !forecast.isError ? forecast.data : undefined;
+  const expired = data?.is_expired || data?.meta.freshness === 'expired';
+  const stale = data?.meta.freshness === 'stale' || data?.meta.freshness === 'unknown';
+  const hourly = data?.hourly.slice(0, horizon);
+  const hasHourlyRain = hourly?.some(point => point.rain_mm > 0);
+  const town = farm?.location_name || farm?.district;
+  const clock = new Intl.DateTimeFormat(bn ? 'bn-BD' : 'en-BD', {
+    weekday: 'short', hour: 'numeric', timeZone: 'Asia/Dhaka',
   });
-  return <>
-    <div className="row between filters">
-      <div className={`segmented ${styles.windows}`} role="group" aria-label={t('Forecast window','পূর্বাভাসের সময়সীমা')}
-        style={{'--window':horizon/24-1} as CSSProperties}>{[24,48,72].map(h=>
-        <button key={h} type="button" aria-pressed={horizon===h} onClick={()=>setHorizon(h)}>
-          {h} {t('hours','ঘণ্টা')}
-        </button>)}</div>
-      <label className="inline-label">{t('Source','উৎস')}
-        <select aria-label="Weather data mode" value={mode} onChange={e=>setSource(e.target.value as Mode)}>
-          <option value="DEMO">{t('Simulated rainfall','নমুনা বৃষ্টিপাত')}</option>
-          <option value="LIVE" disabled={!hasLocation}>{t('Live forecast','হালনাগাদ পূর্বাভাস')}</option>
-        </select>
-      </label>
-    </div>
-    <div className="flood-grid rain-first">
-      <section className="panel rain-summary" aria-live="polite">
-        <span className="icon-box blue rain-icon" data-refreshing={forecast.isFetching} aria-hidden="true"><CloudRain size={27}/></span>
-        <h2>{t(`${horizon}-hour rain outlook`,`${new Intl.NumberFormat('bn-BD').format(horizon)} ঘণ্টার বৃষ্টির পূর্বাভাস`)}</h2>
-        {forecast.isError&&<div className="error" role="alert">
-          <p>{mode==='LIVE'?t('Live weather unavailable.','হালনাগাদ আবহাওয়া পাওয়া যাচ্ছে না।'):t('Sample outlook unavailable.','নমুনা পূর্বাভাস পাওয়া যাচ্ছে না।')}</p>
-          <p>{forecast.error.message}</p>
-        </div>}
-        {forecast.isFetching&&<p role="status">{t('Loading rainfall outlook…','বৃষ্টির পূর্বাভাস লোড হচ্ছে…')}</p>}
-        {data&&<>
-          <div className="rain-total ui-reveal" key={'total-'+forecastKey}>{data.total_mm}<small>{t('mm','মিমি')}</small></div>
-          <span className="badge amber">{expired?t('Forecast expired','পূর্বাভাসের মেয়াদ শেষ'):
-            data.level==='prepare'?t('Review rain preparations','বৃষ্টির প্রস্তুতি পর্যালোচনা করুন'):t('Monitor conditions','পরিস্থিতি পর্যবেক্ষণ করুন')}</span>
-          <div className="source"><span className={`badge ${data.meta.is_simulated?'amber':'green'}`}>
-            {data.meta.is_simulated?t('Simulated scenario','নমুনা পরিস্থিতি'):t('Live forecast','হালনাগাদ পূর্বাভাস')}</span>
-            <span>{data.meta.source_name==='scenario_fixture'?t('AgroSphere sample data','অ্যাগ্রোস্ফিয়ারের নমুনা তথ্য'):data.meta.source_name}</span>
-            {data.meta.freshness==='stale'&&<span className="badge amber">{t('Older forecast','পুরোনো পূর্বাভাস')}</span>}
+  const farmLink = '/' + locale + '/farms' + (farm ? '/' + encodeURIComponent(farm.id) + '#farm-location' : '');
+  const values = [
+    [t('Next ' + horizon + ' hours', 'পরের ' + numbers.format(horizon) + ' ঘণ্টা'), expired ? null : data?.total_mm, units],
+    [t('Past 24 hours', 'গত ২৪ ঘণ্টা'), data?.recent_rain?.last_24h_mm, units],
+    [t('Past 7 days', 'গত ৭ দিন'), data?.recent_rain?.last_7d_mm, units],
+    [t('Temperature', 'তাপমাত্রা'), data?.conditions?.temperature_c, '°C'],
+    [t('Humidity', 'আর্দ্রতা'), data?.conditions?.humidity_pct, '%'],
+    [t('Wind', 'বাতাস'), data?.conditions?.wind_kmh, t('km/h', 'কিমি/ঘণ্টা')],
+  ] as const;
+
+  return <section className="panel plot-weather" id="plot-weather" aria-labelledby="plot-weather-title">
+    <header className="plot-weather-header">
+      <div>
+        <h2 id="plot-weather-title"><CloudRain size={24} aria-hidden/>{t('Weather for your plot', 'জমির আবহাওয়া')}</h2>
+        {plot && town && <p><MapPin size={16} aria-hidden/>{town} · {plot.name}</p>}
+      </div>
+      {data && (data.meta.is_simulated || stale || expired) && <span className="badge amber">
+        {data.meta.is_simulated ? t('Sample weather', 'নমুনা আবহাওয়া')
+          : expired ? t('Forecast expired', 'পূর্বাভাসের মেয়াদ শেষ')
+          : t('Check forecast date', 'পূর্বাভাসের তারিখ দেখুন')}
+      </span>}
+    </header>
+    {loading ? <p role="status">{t('Loading farm and plot…', 'খামার ও জমি লোড হচ্ছে…')}</p>
+      : locationFailed ? <>
+        <p role="alert">{t('Could not load the selected farm and plot.', 'নির্বাচিত খামার ও জমি লোড করা যায়নি।')}</p>
+        <button type="button" className="btn secondary" onClick={retryLocation}>{t('Retry', 'আবার চেষ্টা করুন')}</button>
+      </> : !plot || !farm ? <>
+        <p>{t('Add a plot to see weather for its farm location.', 'খামারের আবহাওয়া দেখতে জমি যোগ করুন।')}</p>
+        <Link className="btn secondary" href={farmLink}>{t('Set up a farm and plot', 'খামার ও জমি তৈরি করুন')}</Link>
+      </> : !enabled ? <>
+        <p>{t('Save this plot’s farm location to see current weather, past rainfall and the forecast.', 'বর্তমান আবহাওয়া, আগের বৃষ্টিপাত ও পূর্বাভাস দেখতে এই জমির খামারের অবস্থান সংরক্ষণ করুন।')}</p>
+        <Link className="btn secondary" href={farmLink}>{t('Set farm location', 'খামারের অবস্থান দিন')}</Link>
+      </> : <>
+        {forecast.isPending && !details && <p role="status">{t('Loading weather for this plot…', 'এই জমির আবহাওয়া লোড হচ্ছে…')}</p>}
+        {forecast.isError && <p role="alert">{t('Weather is unavailable. Check again shortly.', 'আবহাওয়ার তথ্য পাওয়া যাচ্ছে না। কিছুক্ষণ পর আবার দেখুন।')}</p>}
+        {data && <>
+          <dl className="plot-weather-metrics">
+            {values.map(([label, value, unit]) => <div key={label}>
+              <dt>{label}</dt>
+              <dd>{value == null ? <span>{t('Unavailable', 'তথ্য নেই')}</span> : <>{numbers.format(value)} <small>{unit}</small></>}</dd>
+            </div>)}
+          </dl>
+          {expired || stale ? <p className="helper">{t('Refresh the forecast before using it for farm decisions.', 'খামারের সিদ্ধান্ত নেওয়ার আগে পূর্বাভাস হালনাগাদ করুন।')}</p>
+            : <p className="plot-weather-advice">
+              {data.level === 'prepare'
+                ? t('Check drains and clear blocked channels before heavy rain. Protect seedlings and stored produce.', 'ভারী বৃষ্টির আগে নালা পরীক্ষা করুন ও বাধা সরান। চারা ও সংরক্ষিত ফসল সুরক্ষিত রাখুন।')
+                : data.recent_rain?.last_24h_mm
+                  ? t('Rain fell recently in this area. Check the soil and look for standing water before irrigating.', 'এই এলাকায় সম্প্রতি বৃষ্টি হয়েছে। সেচের আগে মাটি ও জমে থাকা পানি দেখুন।')
+                  : t('Check soil moisture before irrigating and review the forecast before field work.', 'সেচের আগে মাটির আর্দ্রতা দেখুন এবং মাঠের কাজে যাওয়ার আগে পূর্বাভাস দেখে নিন।')}
+            </p>}
+          <div className="plot-weather-meta">
+            <p className="helper">
+              {data.meta.is_simulated
+                ? t('Sample figures for the demo farm.', 'ডেমো খামারের নমুনা তথ্য।')
+                : t('Weather and rainfall are estimates for the farm area.', 'আবহাওয়া ও বৃষ্টিপাত খামারের এলাকার আনুমানিক তথ্য।')}
+              {data.meta.retrieved_at && ' ' + t('Updated ', 'হালনাগাদ ') + formatTime(data.meta.retrieved_at, locale) + '.'}
+            </p>
+            {!data.meta.is_simulated && <a className="plot-weather-source" href="https://open-meteo.com/en/licence"
+              target="_blank" rel="noreferrer" title={t('Weather data source and licence', 'আবহাওয়ার তথ্যের উৎস ও লাইসেন্স')}
+              aria-label={t('Weather data source and licence (Open-Meteo, CC BY 4.0)', 'আবহাওয়ার তথ্যের উৎস ও লাইসেন্স (Open-Meteo, CC BY 4.0)')}>
+              <Info size={18} aria-hidden/>
+            </a>}
           </div>
-          {!expired&&<RainScene key={forecastKey} hasRain={data.total_mm>0}/>}
-          {windowStart&&windowEnd&&<p>{formatTime(windowStart,locale)} – {formatTime(windowEnd,locale)}</p>}
-          {data.meta.retrieved_at&&<small className="helper">{t('Retrieved','তথ্য সংগ্রহ')} {formatTime(data.meta.retrieved_at,locale)}</small>}
-          <h3>{t('Preparedness, explained.','প্রস্তুতির কারণ')}</h3>
-          <p>{t(`The preparation threshold for this plot is ${data.threshold_mm} mm over ${data.horizon_hours} hours. It is an illustrative rainfall rule.`,
-            `এই জমিতে ${data.horizon_hours} ঘণ্টায় ${data.threshold_mm} মিমি বৃষ্টির সীমা ধরে প্রস্তুতির পরামর্শ দেখানো হয়। এটি একটি উদাহরণভিত্তিক নিয়ম।`)}</p>
         </>}
-        <button type="button" className="btn secondary" disabled={forecast.isFetching} onClick={()=>void forecast.refetch()}>
-          {forecast.isError?t('Retry forecast','আবার চেষ্টা করুন'):t('Refresh outlook','পূর্বাভাস হালনাগাদ করুন')}
-        </button>
-      </section>
-      <section className="panel">
-        <div className="section-heading"><div>
-          <h2>{farm.location_name||farm.district||farm.name}</h2></div><MapPin size={22}/></div>
-        {!hasLocation&&<p>{t('Save the farm location below to enable a live forecast.','হালনাগাদ পূর্বাভাস পেতে নিচে খামারের অবস্থান সংরক্ষণ করুন।')}</p>}
-        <button type="button" className="btn secondary" aria-expanded={editingLocation} aria-controls="forecast-location-editor"
-          onClick={()=>setEditingLocation(previous=>!previous)}>
-          {editingLocation?t('Hide location settings','অবস্থানের সেটিংস বন্ধ করুন'):
-            hasLocation?t('Change farm location','খামারের অবস্থান বদলান'):t('Set farm location','খামারের অবস্থান দিন')}
-        </button>
-        <div id="forecast-location-editor" hidden={!editingLocation}>
-          {editingLocation&&<FarmLocationEditor key={`${farm.id}:${farm.latitude}:${farm.longitude}`} farm={farm} perform={perform} locale={locale} onSaved={()=>setSource('LIVE')}/>}
+        <div className="row wrap plot-weather-actions">
+          <button type="button" className="btn secondary" disabled={forecast.isFetching} onClick={() => void forecast.refetch()}>
+            <RefreshCw size={16} aria-hidden/>{forecast.isFetching ? t('Updating weather…', 'আবহাওয়া হালনাগাদ হচ্ছে…')
+              : forecast.isError ? t('Retry forecast', 'আবার চেষ্টা করুন') : t('Refresh weather', 'আবহাওয়া হালনাগাদ করুন')}
+          </button>
+          <Link className="text-link" href={farmLink}>{hasLocation ? t('Edit farm location', 'খামারের অবস্থান বদলান') : t('Set farm location', 'খামারের অবস্থান দিন')}</Link>
         </div>
-        <label className="checkbox-label"><input type="checkbox" checked={Boolean(plot.low_lying)} disabled={busy}
-          onChange={e=>{const low_lying=e.target.checked;void perform(()=>request(`/flood/plots/${plot.id}/vulnerability`,{
-            method:'POST',body:JSON.stringify({low_lying}),
-          }),t('Plot waterlogging history updated','জমির জলাবদ্ধতার তথ্য সংরক্ষিত হয়েছে'))}}/>
-          {t('My plot is low-lying or has prior waterlogging','আমার জমি নিচু বা আগে জলাবদ্ধতা হয়েছে')}
-        </label>
-      </section>
-    </div>
-    {hourly&&hourly.length>0&&<section className="panel rain-result-chart" key={forecastKey}>
-      <div className="section-heading"><h2>{t('Hourly precipitation','ঘণ্টাভিত্তিক বৃষ্টিপাত')}</h2></div>
-      <div className="chart"><ResponsiveContainer width="100%" height="100%"><AreaChart data={hourly}>
-        <CartesianGrid vertical={false} stroke="var(--line)"/><XAxis dataKey="time" minTickGap={48} axisLine={false} tickLine={false} tickFormatter={value=>clock.format(new Date(value))}/>
-        <YAxis unit=" mm" width={55} axisLine={false} tickLine={false}/>
-        <Tooltip labelFormatter={value=>formatTime(String(value),locale)}/>
-        <Area type="linear" dataKey="rain_mm" name={t('Rainfall','বৃষ্টিপাত')} unit=" mm" stroke="#168b5d" fill="#168b5d" fillOpacity={0.22} isAnimationActive={false}/>
-      </AreaChart></ResponsiveContainer></div>
-    </section>}
-    <div className="two-grid">
-      {data&&!expired&&<section className="panel"><h3>{t('Practical preparation','প্রস্তুতি ও করণীয়')}</h3>
-        {(data.level==='prepare'?[t('Inspect drainage and clear blocked channels.','পানি নিষ্কাশনের পথ দেখুন এবং বাধা সরিয়ে দিন।'),
-          t('Protect seedlings and stored produce.','চারা ও সংরক্ষিত ফসল সুরক্ষিত রাখুন।')]:
-          [t('Monitor the forecast and check the plot for standing water.','পূর্বাভাস দেখুন এবং জমিতে পানি জমেছে কি না খেয়াল করুন।')]).map(note=>
-          <div className="advice" key={note}><CheckCircle2 size={17}/>{note}</div>)}
-        <p className="helper">{t(data.disclaimer,'এটি বৃষ্টির প্রস্তুতির নির্দেশনা। সরকারি বন্যা সতর্কতার জন্য সরকারি বুলেটিন দেখুন।')}</p>
-      </section>}
-      <section className="panel"><h3>{t('Official flood information','সরকারি বন্যার তথ্য')}</h3>
-        <p>{t('Read the latest river-level warnings and flood bulletins directly from the Flood Forecasting and Warning Centre.','নদীর পানি ও বন্যার সরকারি সতর্কতা জানতে বন্যা পূর্বাভাস ও সতর্কীকরণ কেন্দ্রের বুলেটিন দেখুন।')}</p>
-        <a href="https://www.ffwc.gov.bd/" target="_blank" rel="noreferrer" className="btn secondary">{t('Visit BWDB FFWC','সরকারি বুলেটিন দেখুন')} <ArrowUpRight size={16}/></a>
-      </section>
-    </div>
-  </>;
+        <details className="plot-weather-details" onToggle={event => setDetails(event.currentTarget.open)}>
+          <summary>{t('Hourly rain and preparedness', 'ঘণ্টাভিত্তিক বৃষ্টি ও প্রস্তুতি')}</summary>
+          {details && <>
+            <div className="segmented plot-weather-window" role="group" aria-label={t('Forecast window', 'পূর্বাভাসের সময়সীমা')}>
+              {[24, 48, 72].map(hours => <button key={hours} type="button" aria-pressed={hours === horizon}
+                onClick={() => setHorizon(hours)}>{numbers.format(hours)} {t('hours', 'ঘণ্টা')}</button>)}
+            </div>
+            <div className="plot-weather-window-status" role="status">
+              {forecast.isFetching ? <p>{t(
+                'Loading the ' + horizon + '-hour forecast…',
+                numbers.format(horizon) + ' ঘণ্টার পূর্বাভাস লোড হচ্ছে…',
+              )}</p> : data && !expired && <>
+                {data.valid_from && data.horizon_valid_until && <p className="helper">
+                  {formatTime(data.valid_from, locale)} – {formatTime(data.horizon_valid_until, locale)}
+                </p>}
+                {hourly && hourly.length > 0 && !hasHourlyRain && <p className="plot-weather-dry">
+                  {data.meta.is_simulated
+                    ? t('The sample outlook shows no rain.', 'নমুনা পূর্বাভাসে বৃষ্টি নেই।')
+                    : t('No rain expected in the next ' + horizon + ' hours.',
+                      'আগামী ' + numbers.format(horizon) + ' ঘণ্টায় বৃষ্টির সম্ভাবনা নেই।')}
+                </p>}
+              </>}
+            </div>
+            {!expired && hasHourlyRain && <div className="chart" aria-label={t('Hourly rainfall forecast', 'ঘণ্টাভিত্তিক বৃষ্টির পূর্বাভাস')}>
+              <ResponsiveContainer width="100%" height="100%"><AreaChart data={hourly}>
+                <CartesianGrid vertical={false} stroke="var(--line)"/>
+                <XAxis dataKey="time" minTickGap={52} tickFormatter={time => clock.format(new Date(time))}/>
+                <YAxis unit={' ' + units} width={52}/>
+                <Tooltip labelFormatter={time => formatTime(String(time), locale)}/>
+                <Area type="linear" dataKey="rain_mm" name={t('Rainfall', 'বৃষ্টিপাত')} unit={' ' + units}
+                  stroke="var(--primary)" fill="var(--mint)" isAnimationActive={false}/>
+              </AreaChart></ResponsiveContainer>
+            </div>}
+            <label className="checkbox-label"><input type="checkbox" checked={plot.low_lying} disabled={busy}
+              onChange={event => {
+                const low_lying = event.target.checked;
+                void perform(() => request('/flood/plots/' + plot.id + '/vulnerability', {
+                  method: 'POST', body: JSON.stringify({low_lying}),
+                }), t('Waterlogging history updated', 'জলাবদ্ধতার তথ্য সংরক্ষিত হয়েছে'));
+              }}/>{t('My plot is low-lying or has prior waterlogging', 'আমার জমি নিচু বা আগে জলাবদ্ধতা হয়েছে')}</label>
+            {data && !expired && <p className="helper">{t(
+              'Rain readiness threshold for this plot is ' + numbers.format(data.threshold_mm) + ' mm in the selected window.',
+              'নির্বাচিত সময়ে এই জমির বৃষ্টির প্রস্তুতির সীমা ' + numbers.format(data.threshold_mm) + ' মিমি।',
+            )}</p>}
+            <p className="helper">{t('For official flood warnings, check the Flood Forecasting and Warning Centre.', 'সরকারি বন্যা সতর্কতা জানতে বন্যা পূর্বাভাস ও সতর্কীকরণ কেন্দ্র দেখুন।')} {' '}
+              <a href="https://www.ffwc.gov.bd/" target="_blank" rel="noreferrer">{t('Visit BWDB FFWC', 'সরকারি বুলেটিন দেখুন')}</a></p>
+          </>}
+        </details>
+      </>}
+  </section>;
 }

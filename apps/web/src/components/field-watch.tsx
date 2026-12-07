@@ -121,7 +121,7 @@ export function FieldWatch({plot, farm, locale, userId, selection}: {
   const percent = (value: number) => number(value * 100, locale, 0) + '%';
 
   return <section className="field-watch" aria-labelledby="field-watch-title">
-    <Link className="farm-inline-link" href={'/' + locale + '/farms'}><ArrowLeft size={17} aria-hidden/>{t('Back to farms and plots', 'খামার ও জমির তালিকায় ফিরুন')}</Link>
+    <Link className="farm-inline-link" href={farmHref}><ArrowLeft size={17} aria-hidden/>{t('Back to farm', 'খামারে ফিরুন')}</Link>
     <header className="farm-page-heading"><div>
       <h1 id="field-watch-title">{t('Field Watch', 'জমির নজরদারি')}</h1>
       <p>{plot.name} · {farm.name}</p>

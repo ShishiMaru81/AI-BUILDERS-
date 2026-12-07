@@ -10,7 +10,7 @@ import styles from './farmer-chat.module.css';
 
 type Locale = 'en' | 'bn';
 type ChatProps = {locale: Locale; userId: string; plotId?: string; caseId?: string; plotName?: string};
-type OpenContext = {caseId?: string; plotId?: string; draft?: string};
+type OpenContext = {caseId?: string; plotId?: string | null; draft?: string};
 type Action = {kind: 'navigate' | 'call' | 'note' | 'handoff'; label: string; target: string; done?: boolean};
 type Message = {
   id: string; role: 'user' | 'assistant'; text: string;
@@ -377,7 +377,7 @@ function Launcher(props: ChatProps) {
     return () => window.removeEventListener('agrosphere:open-farmer-chat', handle);
   }, [props.plotId]);
   const caseId = context.caseId || props.caseId;
-  const plotId = context.plotId || (context.caseId ? undefined : props.plotId);
+  const plotId = context.plotId === null ? undefined : context.plotId || (context.caseId ? undefined : props.plotId);
   const storeKey = 'agrosphere-farmer-chat:' + JSON.stringify([props.userId, caseId ? 'case' : 'plot', caseId || plotId || null]);
   return <div className={styles.dock}>
     {mounted && <ChatPanel {...props} key={storeKey} caseId={caseId} plotId={plotId}

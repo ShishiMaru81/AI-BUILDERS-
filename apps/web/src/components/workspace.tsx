@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import {useRouter} from 'next/navigation';
 import {useState,useEffect} from 'react';
 import {useQuery,useQueryClient,useInfiniteQuery} from '@tanstack/react-query';
 import {MotionConfig} from 'motion/react';
@@ -13,19 +14,18 @@ import {AdminConsole} from './admin-console';
 import {AgroRescue} from './agrorescue';
 import {FarmerChat} from './farmer-chat';
 import {DoctorStudio,CaseDetail,CaseList,CasePagination,useDoctorCapabilities,cropName} from './doctor-studio';
-import {FarmCreateForm} from './location-picker';
+import {FarmDetail,FarmDirectory} from './farm-workspace';
 import {FieldWatch} from './field-watch';
-import {FloodOutlook} from './flood-outlook';
+import {PlotWeather} from './flood-outlook';
 import {FarmTools, FarmToolsNotice} from './farm-tools';
 import {FarmHome} from './farm-home';
 import {FarmPrices} from './farm-prices';
 import {WorkspaceDock, WorkspaceHeader, WorkspaceRail} from './farm-navigation';
-import {AppProviders,useSession} from '@/lib/session';
+import {useSession} from '@/lib/session';
 
 const titles: Record<string, [string, string]> = {
   dashboard: ['My farm', 'আমার খামার'],
   agrodoctor: ['Check a crop', 'ফসল পরীক্ষা'],
-  floodcrop: ['Rain forecast', 'বৃষ্টির পূর্বাভাস'],
   market: ['Compare selling prices', 'বিক্রির দাম তুলনা করুন'],
   agrorescue: ['Plan a sale', 'বিক্রির পরিকল্পনা'],
   'action-center': ['Farm actions', 'খামারের করণীয়'],
@@ -43,20 +43,22 @@ function Panel({children,className=''}:{children:React.ReactNode;className?:stri
 function Empty({children}:{children:React.ReactNode}){return <div className="empty"><Leaf size={28}/><p>{children}</p></div>}
 function App({locale,page}:{locale:'en'|'bn';page:string}){
  const bn=locale==='bn';const t=(en:string,be:string)=>bn?be:en;const qc=useQueryClient();
+ const router=useRouter();
  const {state,user,serviceError,selectedPlotId,setSelectedPlotId,plot,plots,plotsLoading,plotsFailed,refreshSession,signOut,dark,setDarkLocal}=useSession();
  const session=state==='authenticated';
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
  const [notice,setNotice]=useState('');
  const route=page==='landing'&&session?(user?.role==='customer'?'marketplace':'dashboard'):page;
- const [active, fieldFarmId, farmSection, fieldPlotId, fieldSelection]=route.split('/');
- const fieldWatch=active==='farms' && farmSection==='field-watch';
+ const [active, childId, farmSection, fieldPlotId, fieldSelection]=route.split('/');
+ const farmDetailId=active==='farms'?childId:undefined;
  const farmerTools=active==='farm-tools';
  const farmsQuery=useQuery({queryKey:['farms'],queryFn:()=>request<Farm[]>('/farms'),enabled:session});
  const farms=farmsQuery.data??[];
  const farm=farms.find(f=>f.id===plot?.farm_id);
- const watchedFarm=fieldWatch ? farms.find(f=>f.id===fieldFarmId) : undefined;
- const watchedPlot=fieldWatch ? plots.find(p=>p.id===fieldPlotId && p.farm_id===fieldFarmId) : undefined;
+ const openedFarm=farms.find(f=>f.id===farmDetailId);
+ const watchedPlot=plots.find(p=>p.id===fieldPlotId&&p.farm_id===farmDetailId);
+ const chatPlot=farmDetailId&&plot?.farm_id!==farmDetailId?undefined:plot;
  const {data:capabilities}=useDoctorCapabilities();
  const caseQuery=useInfiniteQuery({
   queryKey:['cases',user?.id,plot?.id],initialPageParam:0,
@@ -75,6 +77,16 @@ function App({locale,page}:{locale:'en'|'bn';page:string}){
  const unreadCount=(notifList as NotificationItem[]).filter(n=>!n.read).length;
  async function perform(fn:()=>Promise<unknown>,message='Saved'){setBusy(true);setError('');try{await fn();setNotice(message);await qc.invalidateQueries()}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
  const link=(path:string)=>`/${locale}/${path}`;
+ function openPlot(destination:Plot,path:string){
+  setSelectedPlotId(destination.id);
+  router.push(link(path));
+ }
+ function savePlot(saved:Plot,created:boolean){
+  qc.setQueryData<Plot[]>(['plots'],previous=>created
+   ? [...(previous??[]).filter(item=>item.id!==saved.id),saved]
+   : previous?.map(item=>item.id===saved.id?saved:item));
+  if(created)openPlot(saved,'dashboard#plot-weather');
+ }
  if(state==='checking')return <div className="app-shell" style={{minHeight:'100vh',display:'flex',alignItems:'center',justifyContent:'center'}}><div className="skeleton" style={{width:300,height:60,borderRadius:12}}/></div>;
  if(state==='service_error')return <div className="auth-page"><Logo/><div className="panel" style={{textAlign:'center',padding:'40px',maxWidth:500,color:'#20372c'}}><TriangleAlert size={42} style={{color:'#a24035'}}/><h2 style={{marginTop:20}}>Service unavailable</h2><p>{serviceError}</p><button className="btn primary" onClick={()=>void refreshSession()}><RefreshCw size={16}/> Retry</button></div></div>;
  if(state==='anonymous'&&page==='marketplace/auth')return <AccountAccess locale={locale} marketplace/>;
@@ -85,10 +97,10 @@ function App({locale,page}:{locale:'en'|'bn';page:string}){
  const farmerHome=farmer&&active==='dashboard';
  const demo=farmer&&!user?.email&&!user?.phone;
  const title=t(...(titles[active]||titles.dashboard));
- const showPlot=farmer&&['dashboard','agrodoctor','floodcrop','market','agrorescue','farm-tools','action-center','history','devices'].includes(active);
+ const showPlot=farmer&&['dashboard','agrodoctor','market','agrorescue','farm-tools','action-center','history','devices'].includes(active);
  const plotCrop=plot?cropName(plot.crop,capabilities,locale):undefined;
  const intro=active==='agrodoctor'&&!route.includes('/')
-   ? t('Use a clear photo of tomato or potato.','টমেটো বা আলুর স্পষ্ট ছবি দিন।') : '';
+   ? t('Use one clear photo of the affected leaf or produce.','আক্রান্ত পাতা বা ফল-সবজির একটি স্পষ্ট ছবি দিন।') : '';
  const plotPicker=<label className="plot-switch"><span><MapPin size={17} aria-hidden/>{t('Plot','জমি')}</span>
         <select aria-label={t('Select plot','জমি বেছে নিন')} value={selectedPlotId||''} disabled={!plots.length}
           onChange={e=>setSelectedPlotId(e.target.value)}>
@@ -105,11 +117,11 @@ function App({locale,page}:{locale:'en'|'bn';page:string}){
   <div className="farm-main-shell">
    <WorkspaceHeader locale={locale} route={route} farmer={farmer} demo={demo} dark={dark} unread={unreadCount}
     onTheme={()=>setDarkLocal(!dark)} onSignOut={()=>void signOut().then(()=>location.assign(`/${locale}`))}/>
-   <main id="main-content" className="workspace-main farm-workspace-main">
+   <main key={route} id="main-content" className="workspace-main farm-workspace-main workspace-page-enter">
     {process.env.NEXT_PUBLIC_DEPLOYMENT_TIER==='free_demo'&&<div className="farm-message" role="note">
       <Info size={19} aria-hidden/><span>{t('Hosted demo photos and records may reset. Export important cases.','অনলাইন ডেমোর ছবি ও রেকর্ড মুছে যেতে পারে। প্রয়োজনীয় রেকর্ড ডাউনলোড করুন।')}</span>
     </div>}
-    {active!=='marketplace'&&!farmerHome&&!fieldWatch&&<div className="farm-page-heading">
+    {active!=='marketplace'&&!farmerHome&&!farmDetailId&&<div className="farm-page-heading">
       <div><h1>{title}</h1>{intro&&<p>{intro}</p>}</div>
       {showPlot&&(active==='agrodoctor'&&plots.length?
        <details className="farm-switch-plot">
@@ -120,17 +132,13 @@ function App({locale,page}:{locale:'en'|'bn';page:string}){
     {error&&<div className="error" role="alert">{error}<button onClick={()=>setError('')} aria-label={t('Dismiss error','বন্ধ করুন')}><X size={19}/></button></div>}
     {notice&&<div className="notice" role="status"><CheckCircle2 size={18}/>{notice}
       <button onClick={()=>setNotice('')} aria-label={t('Dismiss notification','বার্তা বন্ধ করুন')}><X size={19}/></button></div>}
-    {farmerHome&&<FarmHome locale={locale} farm={farm} plot={plot} plotCrop={plotCrop} actions={actions} plotControl={plotControl} demo={demo}/>}
+    {farmerHome&&<FarmHome locale={locale} farm={farm} plot={plot} plotCrop={plotCrop} actions={actions} plotControl={plotControl} demo={demo}
+      weather={<PlotWeather key={plot?.id} locale={locale} plot={plot} farm={farm} demo={demo}
+        loading={plotsLoading||farmsQuery.isPending} locationFailed={plotsFailed||farmsQuery.isError||Boolean(plot&&!farm)}
+        retryLocation={()=>{void qc.invalidateQueries({queryKey:['plots']});void farmsQuery.refetch()}} busy={busy} perform={perform}/>}/>}
     {active==='dashboard'&&!farmer&&<Marketplace locale={locale} path="marketplace/browse"/>}
     {active==='agrodoctor'&&user?.role!=='farmer'&&<Panel><h2>{t('AgroDoctor is for farmer accounts','অ্যাগ্রোডক্টর কৃষক অ্যাকাউন্টের জন্য')}</h2><Link className="btn primary" href={link('marketplace')}>{t('Go to marketplace','বাজারে যান')}</Link></Panel>}
  {active==='agrodoctor'&&user?.role==='farmer'&&(page.split('/')[1]?<CaseDetail key={page.split('/')[1]} id={page.split('/')[1]} perform={perform} locale={locale}/>:<DoctorStudio key={`${plot?.id||'no-plot'}:${plot?.crop||''}`} plot={plot} plots={plots} plotsLoading={plotsLoading} farms={farms} farmStatus={farmsQuery.status} retryFarms={()=>void farmsQuery.refetch()} onSelectPlot={setSelectedPlotId} cases={cases} casesTotal={casesTotal} casesHasMore={casesHasMore} casesFetching={casesFetching} casesError={caseQuery.error?.message} onLoadMore={onLoadMore} locale={locale}/>)}
- {active==='floodcrop'&&(plotsLoading||farmsQuery.isPending ? <Panel><p role="status">{t('Loading farm and plot…','খামার ও জমি লোড হচ্ছে…')}</p></Panel> :
-  plotsFailed||farmsQuery.isError||(plot&&!farm) ? <Panel><p role="alert">{t('Could not load the farm and plot for this outlook.','পূর্বাভাসের জন্য খামার ও জমির তথ্য লোড করা যায়নি।')}</p>
-    <button className="btn secondary" onClick={()=>{void qc.invalidateQueries({queryKey:['plots']});void farmsQuery.refetch()}}>{t('Retry loading farm and plot','খামার ও জমির তথ্য আবার লোড করুন')}</button></Panel> :
-  plot&&farm ? <FloodOutlook key={`${plot.id}:${farm.id}`} plot={plot} farm={farm} busy={busy} perform={perform} locale={locale}/> :
-  <Panel><h2>{farms.length?t('Add a plot for a rainfall outlook','বৃষ্টির পূর্বাভাসের জন্য জমি যোগ করুন'):t('Create your first farm and plot','প্রথম খামার ও জমি তৈরি করুন')}</h2>
-    <p>{t('FloodCrop uses the selected plot and its farm location.','ফ্লাডক্রপ নির্বাচিত জমি ও খামারের অবস্থান ব্যবহার করে।')}</p>
-    <Link className="btn primary" href={link('farms')}>{farms.length?t('Add a plot','জমি যোগ করুন'):t('Set up a farm and plot','খামার ও জমি তৈরি করুন')}</Link></Panel>)}
  {active==='agrorescue'&&<AgroRescue locale={locale} plot={plot}/>}
  {active==='marketplace'&&<Marketplace locale={locale} path={route}/>}
  {active==='market'&&(farmer&&plotsLoading
@@ -140,22 +148,26 @@ function App({locale,page}:{locale:'en'|'bn';page:string}){
       <button type="button" className="btn secondary" onClick={()=>void qc.invalidateQueries({queryKey:['plots']})}>{t('Retry','আবার চেষ্টা করুন')}</button></Panel>
    : <FarmPrices key={plot?.id??'no-plot'} locale={locale} plot={plot} cropName={plotCrop} demo={demo} farmer={farmer}/>)}
  {active==='action-center'&&<Panel><ActionList actions={actions} perform={perform} locale={locale}/></Panel>}
- {active==='farms'&&(fieldWatch
-  ? !farmer ? <Panel><p>{t('Field Watch is available to farmer accounts.','জমির নজরদারি কৃষক অ্যাকাউন্টে পাওয়া যায়।')}</p></Panel>
-  : farmsQuery.isError || plotsFailed ? <Panel><p role="alert">{t('Could not load your farm and plot.','খামার ও জমি লোড করা যায়নি।')}</p>
-    <button className="btn secondary" onClick={()=>{void farmsQuery.refetch();void qc.invalidateQueries({queryKey:['plots']})}}>{t('Retry','আবার চেষ্টা করুন')}</button></Panel>
-  : farmsQuery.isPending || plotsLoading ? <p role="status">{t('Loading your plot…','জমির তথ্য লোড হচ্ছে…')}</p>
-  : watchedFarm && watchedPlot ? <FieldWatch key={watchedPlot.id+':'+(fieldSelection??'')} plot={watchedPlot} farm={watchedFarm}
-      locale={locale} userId={user!.id} selection={fieldSelection}/>
-  : <Panel><p>{t('Plot not found','জমি পাওয়া যায়নি')}</p><Link href={link('farms')}>{t('Back to farms and plots','খামার ও জমির তালিকায় ফিরুন')}</Link></Panel>
-  : <Farms farms={farms} plots={plots} perform={perform} locale={locale}/>)}
+ {active==='farms'&&(
+  !farmer ? <Panel><p>{t('Farm management is available to farmer accounts.','খামার পরিচালনা কৃষক অ্যাকাউন্টে পাওয়া যায়।')}</p></Panel>
+  : farmsQuery.isError||plotsFailed ? <Panel><p role="alert">{t('Could not load your farms and plots.','খামার ও জমির তথ্য লোড করা যায়নি।')}</p>
+    <button type="button" className="btn secondary" onClick={()=>{void farmsQuery.refetch();void qc.invalidateQueries({queryKey:['plots']})}}>{t('Retry','আবার চেষ্টা করুন')}</button></Panel>
+  : farmsQuery.isPending||plotsLoading ? <p role="status">{t('Loading farms and plots…','খামার ও জমি লোড হচ্ছে…')}</p>
+  : openedFarm && farmSection==='field-watch' ? watchedPlot
+    ? <FieldWatch key={watchedPlot.id + ':' + (fieldSelection ?? '')} plot={watchedPlot} farm={openedFarm} locale={locale} userId={user!.id} selection={fieldSelection}/>
+    : <Panel><p>{t('Plot not found','জমি পাওয়া যায়নি')}</p><Link href={link('farms/'+openedFarm.id)}>{t('Back to farm','খামারে ফিরুন')}</Link></Panel>
+  : openedFarm ? <FarmDetail farm={openedFarm} plots={plots.filter(item=>item.farm_id===openedFarm.id)} busy={busy}
+    perform={perform} locale={locale} onPlotSaved={savePlot} onPlotAction={openPlot}/>
+  : farmDetailId ? <Panel><h1>{t('Farm not found','খামার পাওয়া যায়নি')}</h1>
+    <Link className="farm-inline-link" href={link('farms')}>{t('Back to farms and plots','খামার ও জমির তালিকায় ফিরুন')}</Link></Panel>
+  : <FarmDirectory farms={farms} plots={plots} busy={busy} perform={perform} locale={locale} onPlotSaved={savePlot}/>)}
  {farmerTools&&user?.role==='farmer'&&<FarmTools key={plot?.id} locale={locale} plot={plot} userId={user.id} actions={actions}/>}
  {farmerTools&&user?.role!=='farmer'&&<Panel>{t('Farm tools are available to farmer accounts.','খামারের কাজ কৃষক অ্যাকাউন্টে পাওয়া যায়।')}</Panel>}
  {active==='dashboard'&&user?.role==='farmer'&&plot&&<FarmToolsNotice locale={locale} plotId={plot.id} userId={user.id}/>}
  {active==='history'&&<><HistoryView cases={cases} locale={locale} perform={perform}/><CasePagination total={casesTotal} shown={cases.length} hasMore={casesHasMore} pending={casesFetching} onLoadMore={onLoadMore}/>{caseQuery.error&&<p className="error" role="alert">{caseQuery.error.message}</p>}</>}
  {active==='transparency'&&<Transparency model={model}/>}
  {active==='devices'&&<Devices plot={plot} perform={perform}/>}
- {active==='settings'&&(fieldFarmId==='profile'&&user
+ {active==='settings'&&(childId==='profile'&&user
   ? <ProfileEditor key={user.id} locale={locale} userId={user.id}/>
   : <><Link className="btn secondary" href={link('settings/profile')}>{t('Edit profile','প্রোফাইল বদলান')}</Link>
     <SettingsView locale={locale} dark={dark} setDark={setDarkLocal} user={user} perform={perform}/></>)}
@@ -164,8 +176,8 @@ function App({locale,page}:{locale:'en'|'bn';page:string}){
   <WorkspaceDock locale={locale} route={route} farmer={farmer}/>
   {session&&user?.role==='farmer'&&<FarmerChat locale={locale} userId={user.id}
    caseId={active==='agrodoctor'?route.split('/')[1]:undefined}
-   plotId={active==='agrodoctor'&&route.split('/')[1]?undefined:plot?.id}
-   plotName={active==='agrodoctor'&&route.split('/')[1]?undefined:plot?.name}/>}</div>
+   plotId={active==='agrodoctor'&&childId?undefined:chatPlot?.id}
+   plotName={active==='agrodoctor'&&childId?undefined:chatPlot?.name}/>}</div>
 }
 function Logo(){return <div className="logo"><span><Sprout size={25}/></span><div>ZYNTRIX<small>AGROSPHERE <b>AI</b></small></div></div>}
 type Perform=(fn:()=>Promise<unknown>,message?:string)=>Promise<void>;
@@ -188,51 +200,6 @@ function ActionList({actions,perform,locale}:{actions:Action[];perform:Perform;l
     </button>
    </div>;
  })}</div>;
-}
-
-function Farms({farms,plots,perform,locale}:{farms:Farm[];plots:Plot[];perform:Perform;locale:'en'|'bn'}) {
- const t=(en:string,bn:string)=>locale==='bn'?bn:en;
- const {data:capabilities}=useDoctorCapabilities();
- const [crop,setCrop]=useState('tomato');
- const [selected,setSelected]=useState('');
- const [name,setName]=useState('');
- const [area,setArea]=useState('1');
- const [stage,setStage]=useState('Vegetative');
- const farmId=farms.find(farm=>farm.id===selected)?.id||farms[0]?.id||'';
- const stages=[
-   ['Seedling','চারা'],['Vegetative','বৃদ্ধি'],['Flowering','ফুল আসছে'],['Fruiting','ফল ধরছে'],['Harvest','ফসল সংগ্রহ'],
- ] as const;
- return <>
-  {farms.length>0&&<div className="two-grid">{farms.map(farm=><Panel key={farm.id}>
-   <h2>{farm.name}</h2><p><MapPin size={17} aria-hidden/> {farm.district}{farm.country?' · '+farm.country:''}</p>
-   <Badge>{farm.location_consent?t('Location saved','অবস্থান সংরক্ষিত'):t('District only','শুধু জেলা')}</Badge>
-   {plots.filter(plot=>plot.farm_id===farm.id).map(plot=><div className="plot-row" key={plot.id}>
-    <Leaf size={21} aria-hidden/><div><strong>{plot.name}</strong>
-    <small>{cropName(plot.crop,capabilities,locale)} · {plot.area_acres} {t('acres','একর')} · {locale==='bn'?(stages.find(entry=>entry[0]===plot.stage)?.[1]||plot.stage):plot.stage}</small>
-    <Link className="text-link" href={'/'+locale+'/farms/'+farm.id+'/field-watch/'+plot.id}>{t('Field Watch','জমির নজরদারি')}</Link></div>
-   </div>)}
-  </Panel>)}</div>}
-  <div className="two-grid">
-   <Panel><h2>{t('Create a farm','খামার তৈরি করুন')}</h2><FarmCreateForm perform={perform} locale={locale}/></Panel>
-   <Panel><h2>{t('Add a crop plot','ফসলের জমি যোগ করুন')}</h2>
-    {!farmId?<p>{t('Create a farm first, then add its crop and area here.','আগে খামার তৈরি করুন। তারপর এখানে ফসল আর জমির আয়তন দিন।')}</p>:
-     <form onSubmit={event=>{
-       event.preventDefault();
-       void perform(()=>request('/plots',{method:'POST',body:JSON.stringify({farm_id:farmId,name:name.trim(),area_acres:area,stage,crop})}),t('Plot saved','জমি সংরক্ষিত হয়েছে'));
-     }}>
-      <label>{t('Farm','খামার')}<select value={farmId} onChange={e=>setSelected(e.target.value)}>{farms.map(farm=><option key={farm.id} value={farm.id}>{farm.name}</option>)}</select></label>
-      <label>{t('Crop','ফসল')}<select aria-label={t('New plot crop','নতুন জমির ফসল')} value={crop} disabled={!capabilities}
-       onChange={e=>setCrop(e.target.value)}>{capabilities?.crops.map(item=><option key={item.id} value={item.id}>{locale==='bn'?item.name_bn:item.name_en}</option>)}</select></label>
-      <label>{t('Plot name','জমির নাম')}<input maxLength={100} required value={name} onChange={e=>setName(e.target.value)}/></label>
-      <div className="form-grid">
-       <label>{t('Area (acres)','আয়তন (একর)')}<input required type="number" step=".01" min=".01" max="10000" value={area} onChange={e=>setArea(e.target.value)}/></label>
-       <label>{t('Crop stage','ফসলের পর্যায়')}<select value={stage} onChange={e=>setStage(e.target.value)}>{stages.map(([en,bn])=><option key={en} value={en}>{t(en,bn)}</option>)}</select></label>
-      </div>
-      <button className="btn primary" disabled={!capabilities||!name.trim()}><Plus size={18} aria-hidden/>{t('Add plot','জমি যোগ করুন')}</button>
-     </form>}
-   </Panel>
-  </div>
- </>;
 }
 
 function HistoryView({cases,locale,perform}:{cases:Case[];locale:'en'|'bn';perform:Perform}) {
@@ -287,6 +254,4 @@ function WorkspaceEntry(props:{locale:'en'|'bn';page:string}){
  }
  return <App {...props}/>;
 }
-export default function Workspace(props:{locale:'en'|'bn';page:string}){return <AppProviders locale={props.locale}><MotionConfig reducedMotion="user"><WorkspaceEntry {...props}/></MotionConfig></AppProviders>}
-
-
+export default function Workspace(props:{locale:'en'|'bn';page:string}){return <MotionConfig reducedMotion="user"><WorkspaceEntry {...props}/></MotionConfig>}

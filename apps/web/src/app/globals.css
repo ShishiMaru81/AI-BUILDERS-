@@ -45,11 +45,16 @@
 .farm-tools .panel form {margin:.85rem 0}
 .farm-tools form .btn {margin-top:.4rem}
 .farm-tool-inline {display:flex; flex-wrap:wrap; align-items:end; gap:.75rem}
-.farm-tool-map {display:grid; grid-template-columns:minmax(0,1fr) minmax(0,.7fr); align-items:start; gap:1rem}
-.farm-tool-map svg {width:100%; max-height:29rem}
-.farm-tool-map path {fill:#c9dfcf; stroke:#527060; stroke-width:.75; cursor:pointer}
-.farm-tool-map path.reported {fill:#278153}
-.farm-tool-map path.selected {fill:#f1bb66; stroke:#673a14; stroke-width:1.2}
+.farm-tool-map {display:grid; grid-template-columns:minmax(0,.8fr) minmax(0,1fr); align-items:start; gap:1rem}
+.farm-tool-district {background:var(--canvas); border:1px solid var(--line); border-radius:12px; padding:clamp(14px,2vw,22px); overflow-wrap:anywhere}
+.farm-tool-district h3 {margin:0 0 6px}
+.farm-tool-district .btn > svg {flex-shrink:0}
+.farm-tool-district small,.farm-tool-map-visual small {color:var(--muted)}
+.farm-tool-map-visual small {display:block}
+.farm-tool-map-visual > svg {width:100%; max-height:29rem}
+.farm-tool-map-visual > svg path {fill:#c9dfcf; stroke:#527060; stroke-width:.75; cursor:pointer}
+.farm-tool-map-visual > svg path.reported {fill:#278153}
+.farm-tool-map-visual > svg path.selected {fill:#f1bb66; stroke:#673a14; stroke-width:1.2}
 .chat-dictation {display:block; padding:.35rem .7rem}
 .chat-dictation button {display:inline-flex; gap:.4rem; align-items:center}
 @media (max-width:650px) {.farm-tool-map {grid-template-columns:1fr}}

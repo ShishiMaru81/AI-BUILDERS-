@@ -13,7 +13,7 @@ function base64(bytes: Uint8Array) {
   return btoa(raw);
 }
 
-export async function saveNotebook(notebook: Notebook, passphrase: string, stillSignedIn: () => boolean) {
+export async function saveNotebook(notebook: Notebook, passphrase: string, stillSignedIn: () => boolean, previousCopy: string | null) {
   if (!window.isSecureContext || !('serviceWorker' in navigator) || !crypto.subtle) {
     throw new Error('The offline notebook needs HTTPS or localhost.');
   }
@@ -46,6 +46,9 @@ export async function saveNotebook(notebook: Notebook, passphrase: string, still
   const encoded = new TextEncoder().encode(JSON.stringify({...notebook, savedAt: new Date().toISOString()}));
   const data = await crypto.subtle.encrypt({name:'AES-GCM', iv}, cipher, encoded);
   if (!stillSignedIn()) throw new Error('Sign in again before saving the notebook.');
+  if (window.localStorage.getItem(NOTEBOOK_KEY) !== previousCopy) {
+    throw new Error('The offline copy changed in another tab. Try saving again.');
+  }
   window.localStorage.setItem(NOTEBOOK_KEY, JSON.stringify({
     version:1, salt:base64(salt), iv:base64(iv), data:base64(new Uint8Array(data)),
   }));

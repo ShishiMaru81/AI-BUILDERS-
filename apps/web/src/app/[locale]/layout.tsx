@@ -1,5 +1,6 @@
 'use client';
 import {use, useEffect} from 'react';
+import {AppProviders} from '@/lib/session';
 
 /** Sets document.documentElement.lang from the locale segment.
  *  Root layout has <html lang="en"> as a static default; this client
@@ -16,5 +17,5 @@ export default function LocaleLayout({
   useEffect(() => {
     document.documentElement.lang = lang;
   }, [lang]);
-  return <>{children}</>;
+  return <AppProviders locale={lang}>{children}</AppProviders>;
 }

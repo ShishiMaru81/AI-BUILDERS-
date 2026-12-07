@@ -31,7 +31,6 @@ from sqlalchemy.orm import Session as DBSession
 
 from . import image_storage_root, public_demo_enabled
 from .identity import require_user, user_view
-from .account_profile import router as account_profile_router
 from .admin_console import router as admin_console_router
 from .market_privacy import owner_export as market_owner_export, erase_account as erase_market_account
 from .market_auth import router as auth_router, AuthLimiter
@@ -39,6 +38,7 @@ from .otp_auth import router as otp_router, demo_login_enabled, hosted_password_
 from .local_signup_inbox import LocalSignupInbox
 from .rescue import router as rescue_router
 from .field_watch import RECORD_KINDS as FIELD_WATCH_RECORDS, router as field_watch_router
+from .account_profile import router as account_profile_router
 from .farm_tools import (
     RECORD_KINDS as FARM_TOOL_RECORDS,
     case_reminder,
@@ -951,7 +951,9 @@ def upload(
             raise HTTPException(503, 'Two-photo screening requires Groq vision.')
     try:
         plot_crop = normalize_crop(p.payload.get('crop', 'tomato')) if p is not None else None
-        if use_vision and crop == 'auto' and p is None:
+        if crop == 'auto' and screening_mode == 'auto':
+            if not use_vision:
+                raise HTTPException(503, 'Automatic crop detection requires the online vision service.')
             selected_crop = 'auto'
         else:
             selected_crop = normalize_crop(crop) if crop is not None else plot_crop
@@ -966,7 +968,7 @@ def upload(
     if research_part and (plant_part != research_part or selected_crop not in ('potato', 'tomato')
                           or follow_up_image is not None or p is not None):
         raise HTTPException(422, 'Research preview requires one potato or tomato photo of the selected part without a plot.')
-    if plot_crop is not None and selected_crop != plot_crop:
+    if plot_crop is not None and selected_crop not in (plot_crop, 'auto'):
         raise HTTPException(422, 'Selected crop must match the plot crop. Choose or create a matching plot.')
     recent = [r for r in records(db, user, 'case') if r.created_at > (datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat()]
     if len(recent) >= 6:
@@ -998,6 +1000,10 @@ def upload(
     result.update(meta=_screen_meta(result), screening_locale=locale, photo_count=2 if second_data is not None else 1)
     if context is not None:
         result['farmer_context'] = context
+    if selected_crop == 'auto' and plot_crop is not None:
+        identified = result['crop']
+        result['assessment']['crop_match'] = ('match' if identified == plot_crop else
+                                               'unknown' if identified == 'auto' else 'mismatch')
     if 'assessment' in result and p is not None and not _confirmed_plot_crop(result):
         return {**result, 'save_notice': 'plot_crop_unconfirmed',
                 'treatment_guidance': doctor_treatment.guidance_by_language(result)}
@@ -1008,7 +1014,8 @@ def upload(
         with market_service.transaction() as tx:
             actor = market_service.actor(tx, user, roles={'farmer'})
             plot = owned(tx, actor, plot_id, 'plot')
-            if normalize_crop(plot.payload.get('crop', 'tomato')) != selected_crop:
+            save_crop = result['crop'] if selected_crop == 'auto' else selected_crop
+            if normalize_crop(plot.payload.get('crop', 'tomato')) != save_crop:
                 raise HTTPException(409, 'The plot crop changed during screening. Choose the matching plot and try again.')
             im.save(storage / filename, 'JPEG', quality=90)
             r = add(tx, actor, 'case', {**result, 'plot_name': plot.payload['name'], 'symptoms': symptoms,
@@ -2189,10 +2196,10 @@ def confirm_chat_note(id: str, body: farmer_chat.SaveNote, user: Farmer):
 app.include_router(auth_router)
 app.include_router(admin_console_router)
 app.include_router(otp_router)
-app.include_router(account_profile_router)
 
 from .market import router as market_router
 app.include_router(market_router)
 app.include_router(rescue_router)
 app.include_router(farm_tools_router)
 app.include_router(field_watch_router)
+app.include_router(account_profile_router)

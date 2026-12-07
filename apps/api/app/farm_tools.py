@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import farm_advisory, market_service
+from . import farm_advisory, irrigation, market_service
 from .db import Record, User, get_db, now
 from .district_prices_catalog import DISTRICT_OPTIONS, canonical_district
 from .identity import require_user
@@ -20,6 +20,7 @@ router = APIRouter(prefix='/api/v1/farm-tools', tags=['Farm tools'])
 Db = Annotated[Session, Depends(get_db)]
 Who = Annotated[User, Depends(require_user)]
 DHAKA = timezone(timedelta(hours=6))
+COMMUNITY_WINDOW = timedelta(days=28)
 RECORD_KINDS = ('farm_ledger', 'storage_batch', 'farm_reminder', 'farm_alert_seen', 'community_report')
 Quantity = Annotated[Decimal, Field(gt=0, le=1_000_000, decimal_places=3)]
 Money = Annotated[Decimal, Field(gt=0, le=1_000_000_000, decimal_places=2)]
@@ -192,7 +193,8 @@ def overview(plot_id: str, user: Farmer, db: Db, break_even_kg: Quantity | None 
     plot, farm = _plot_context(db, user, plot_id)
     district = canonical_district(farm.payload.get('district'))
     today = _today()
-    ledger = [_display(row) for row in _rows(db, user, plot_id, 'farm_ledger')]
+    ledger = sorted((_display(row) for row in _rows(db, user, plot_id, 'farm_ledger')),
+                    key=lambda entry: entry['date'], reverse=True)
     expenses = _sum([row for row in ledger if row['kind'] == 'expense'], 'amount_bdt')
     receipts = _sum([row for row in ledger if row['kind'] == 'receipt'], 'amount_bdt')
     reports = _rows(db, user, plot_id, 'community_report')
@@ -223,6 +225,22 @@ def set_planting(plot_id: str, body: Planting, user: Farmer):
         plot.payload = {**plot.payload, 'sowing_date': body.date.isoformat() if body.date else None, 'stage': body.stage}
         plot.updated_at = now()
     return {'ok': True}
+
+
+@router.get('/plots/{plot_id}/irrigation')
+def irrigation_outlook(plot_id: str, user: Farmer, db: Db):
+    plot, farm = _plot_context(db, user, plot_id)
+    plot_data, farm_data = plot.payload, farm.payload
+    db.commit()  # Release the read connection before requesting external weather.
+    return irrigation.outlook(plot_data, farm_data, _today())
+
+
+@router.post('/plots/{plot_id}/irrigation')
+def irrigation_plan(plot_id: str, body: irrigation.IrrigationInput, user: Farmer, db: Db):
+    plot, farm = _plot_context(db, user, plot_id)
+    plot_data, farm_data = plot.payload, farm.payload
+    db.commit()  # Release the read connection before requesting external weather.
+    return irrigation.calculate(plot_data, farm_data, body, _today())
 
 
 @router.post('/plots/{plot_id}/ledger', status_code=201)
@@ -309,6 +327,37 @@ def remove_record(kind: Literal['farm_ledger', 'storage_batch', 'farm_reminder']
     return {'ok': True}
 
 
+def _community_evidence(case, plot, farm, district, today):
+    if case.plot_id != plot.id or (case.farm_id and case.farm_id != farm.id):
+        return None
+    created = parse_iso_utc(case.created_at)
+    observed_on = created.astimezone(DHAKA).date() if created else None
+    crop = case.payload.get('crop') or plot.payload.get('crop')
+    if (crop not in farm_advisory.CALENDARS or (case.payload.get('meta') or {}).get('is_simulated') is not False
+            or not observed_on or not timedelta(0) <= today - observed_on < COMMUNITY_WINDOW):
+        return None
+    return {'district': district, 'crop': crop, 'observed_on': observed_on.isoformat()}
+
+
+@router.get('/plots/{plot_id}/community/candidates')
+def community_candidates(plot_id: str, user: Farmer, db: Db):
+    plot, farm = _plot_context(db, user, plot_id)
+    district = canonical_district(farm.payload.get('district'))
+    if user.is_demo is not False or not district:
+        return []
+    today = _today()
+    shared = {row.source_record_id for row in _rows(db, user, plot_id, 'community_report')}
+    candidates = []
+    for case in _rows(db, user, plot_id, 'case'):
+        if case.id in shared:
+            continue
+        evidence = _community_evidence(case, plot, farm, district, today)
+        if evidence:
+            candidates.append({'id': case.id, 'crop': evidence['crop'], 'observed_on': evidence['observed_on'],
+                               'label': (case.payload.get('classification') or {}).get('top_label')})
+    return candidates
+
+
 @router.post('/plots/{plot_id}/community')
 def share_case(plot_id: str, body: Report, user: Farmer):
     with market_service.transaction() as db:
@@ -318,18 +367,11 @@ def share_case(plot_id: str, body: Report, user: Farmer):
         if case.plot_id != plot.id or (case.farm_id and case.farm_id != farm.id):
             raise HTTPException(404, 'Record not found')
         district = canonical_district(farm.payload.get('district'))
-        meta = case.payload.get('meta') or {}
-        crop = case.payload.get('crop') or plot.payload.get('crop')
-        created = parse_iso_utc(case.created_at)
-        observed_on = created.astimezone(DHAKA).date() if created else None
-        if (actor.is_demo is not False or not district or crop not in farm_advisory.CALENDARS
-                or meta.get('is_simulated') is not False or not observed_on
-                or not timedelta(0) <= _today() - observed_on < timedelta(days=28)):
+        evidence = _community_evidence(case, plot, farm, district, _today())
+        if actor.is_demo is not False or not district or not evidence:
             raise HTTPException(422, 'Sharing requires a recent live potato or tomato screening and a supported district')
         if not any(row.source_record_id == case.id for row in _rows(db, actor, plot.id, 'community_report')):
-            _insert(db, actor, plot, 'community_report',
-                    {'district': district, 'crop': crop, 'observed_on': observed_on.isoformat()},
-                    source=case.id, maximum=100)
+            _insert(db, actor, plot, 'community_report', evidence, source=case.id, maximum=100)
     return {'ok': True}
 
 
@@ -347,7 +389,7 @@ def withdraw_case(case_id: str, user: Farmer):
 @router.get('/community')
 def community(user: Farmer, db: Db, crop: Literal['tomato', 'potato'] = Query('tomato')):
     end = _today()
-    start = end - timedelta(days=27)
+    start = end - COMMUNITY_WINDOW + timedelta(days=1)
     case = Record.__table__.alias('screening')
     query = (select(Record).join(User, User.id == Record.owner_id)
              .join(case, (case.c.id == Record.source_record_id) & (case.c.owner_id == Record.owner_id))

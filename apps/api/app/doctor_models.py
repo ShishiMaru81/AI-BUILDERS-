@@ -337,8 +337,45 @@ class DoctorRegistry:
                     pass  # Preserve the provider's retry information when neither model is available.
             raise VisionUnavailable(exc.status_code, exc.detail, headers=exc.headers) from exc
         assessment = result['assessment']
+        diagnostic_crop = crop
+        if crop == 'auto' and assessment['part'] != 'unknown' and assessment['outcome'] != 'unrelated':
+            try:
+                diagnostic_crop = normalize_crop(assessment.get('detected_crop') or '')
+            except ValueError:
+                pass  # Keep the subject as evidence, without claiming a supported crop ID.
+            result['crop'] = diagnostic_crop
+        if (crop == 'auto' and diagnostic_crop in {'potato', 'tomato'} and assessment['part'] == 'leaf'
+                and assessment['outcome'] != 'no_visible_damage'):
+            try:
+                check = self.infer(image, diagnostic_crop)
+            except ModelBrokenError:
+                check = None
+            if check:
+                ranked = check['classification']
+                best = (ranked.get('alternatives') or [{}])[0]
+                competing = crop_for_label(best.get('label', ''))
+                # A strong conflicting leaf match can rule out saving the auto result,
+                # but a closed-set model cannot establish which crop is actually present.
+                if (ranked.get('rejection_reason') == 'crop_mismatch'
+                        and competing in {'potato', 'tomato'} and competing != diagnostic_crop
+                        and (best.get('score') or 0) >= 0.8):
+                    advice = ['আক্রান্ত পাতা ও পুরো গাছের একটি স্পষ্ট ছবি তুলুন।' if bn else
+                              'Take a clear photo showing the affected leaf and the whole plant.']
+                    subject = 'পাতা · ফসল অনিশ্চিত' if bn else 'Leaf · crop uncertain'
+                    explanation = ('দুটি মডেল পাতাটিকে ভিন্ন ফসল হিসেবে দেখেছে।' if bn else
+                                   'The vision and local leaf models suggested different crops.')
+                    assessment.update(detected_crop=None, crop_match='unknown', outcome='uncertain',
+                                      subject=subject, condition=None, distinguishing_sign=None, pattern=subject,
+                                      explanation=explanation, uncertainty=explanation, next_steps=advice)
+                    result['classification'].update(top_label='unknown', abstained=True,
+                                                    rejection_reason='crop_identity_disagreement')
+                    result.update(crop='auto', status='unable_to_classify', advice=advice,
+                                  cross_check_model=check['model']['version'])
+                    return result
         if assessment['outcome'] != 'no_visible_damage' or assessment['part'] != 'leaf':
-            check = field_check(crop, assessment, locale)
+            evidence = ({**assessment, 'crop_match': 'match'}
+                        if crop == 'auto' and diagnostic_crop in CROPS else assessment)
+            check = field_check(diagnostic_crop, evidence, locale)
             if check:
                 assessment['field_check'] = check
             return result
@@ -346,13 +383,13 @@ class DoctorRegistry:
         # A false healthy result can hide a lesion. Only corroborate a negative using a
         # matching leaf classifier with a healthy class. Never run it on harvested produce.
         checks = []
-        if crop in CROPS and assessment['crop_match'] == 'match':
-            spec = CATALOG['models'][CROPS[crop]['model_id']]
-            healthy_label = CROPS[crop]['label_prefix'] + '___healthy'
+        if diagnostic_crop in CROPS and (crop == 'auto' or assessment['crop_match'] == 'match'):
+            spec = CATALOG['models'][CROPS[diagnostic_crop]['model_id']]
+            healthy_label = CROPS[diagnostic_crop]['label_prefix'] + '___healthy'
             if any(label.casefold() == healthy_label.casefold() for label in spec['labels']):
                 try:
                     for photo in (image, follow_up) if follow_up is not None else (image,):
-                        checks.append(self.infer(photo, crop))
+                        checks.append(self.infer(photo, diagnostic_crop))
                 except ModelBrokenError:
                     pass
         reason = 'unconfirmed_leaf_screen'

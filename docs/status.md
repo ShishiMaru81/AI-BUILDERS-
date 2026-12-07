@@ -4,12 +4,75 @@ Signup allows users to skip the profile photo. Account owners can edit their nam
 
 Sign-in and signup accept an email or a Bangladesh mobile number in one field. Signup uses Farmer and Customer radio choices and checks password confirmation while typing.
 
+## Showcase workspace appearance · 5 December 2026
+
+The workspace matches the AgroSphere Project Showcase recording. It uses the navy sidebar, landscape dashboard, weather card, and mobile navigation from the recorded build. Irrigation is available from the dashboard and Farm Records. Field Watch remains available on plot detail pages.
 
 ## Field Watch satellite monitoring · 4 December 2026
 
 The worker uses the public Earth Search Sentinel‑2 Collection 1 Level‑2A archive. Natural color and NDVI come from the same catalog item. The worker clips imagery to a stable 10 m plot grid, masks cloud and shadow classes, and compares the median change on pixels usable on both dates. Reports retain the most recent clear capture date when a week has no usable image. Monitoring is opt-in and a boundary edit starts a new comparison series. Imagery and reports are stored privately with the plot.
 
 Default thresholds are nine usable interior pixels, 70% usable coverage and a 0.10 NDVI drop. Comparisons use captures two to 21 days apart. Small and narrow plots may have insufficient coverage. The decline threshold is a provisional scouting rule and has yet to be field-validated. Local cloud conditions and provider availability determine how often a clear capture arrives. Weekly reports reflect the usable imagery available at the time they are generated. [Earth Search Sentinel‑2 Collection 1](https://github.com/Element84/earth-search/blob/main/docs/collections/sentinel-2-l2a.md)
+
+## FAO‑56 irrigation planner · 4 December 2026
+
+The irrigation tab automatically shows today's net liters and a seven-day outlook for a selected tomato or potato plot in English and Bangla. The API uses the saved area, crop, growth stage and consented location, then fetches daily ET₀ and precipitation in Bangladesh time from Open-Meteo. A missing location or incomplete forecast returns a status that explains the next step.
+
+The planner checks again every ten minutes while visible and offers an immediate refresh. It shows when the forecast was fetched and how many liters the rain estimate offsets. For today, a recent modeled rain interval can reduce the estimate before the daily forecast catches up. The calculation uses the larger reported amount to avoid double counting and ignores intervals older than one hour or crossing midnight. Local rainfall can differ from the model.
+
+Daily demand is ET₀ multiplied by the FAO‑56 Table 12 crop coefficient, less up to 70% of forecast rain for that day. The 70% is a planning assumption. The outlook holds the saved stage constant and uses a midpoint coefficient for vegetative development. One millimeter over one square meter equals one liter. The forecast estimates net water at the roots without accounting for prior water, soil storage, or pump losses. [Open-Meteo forecast](https://open-meteo.com/en/docs) · [FAO‑56 crop coefficients](https://www.fao.org/4/X0490E/x0490e0b.htm)
+
+The POST calculation also remains available to clients with measured field or station data. It supports daily replacement and measured root-zone refill with application efficiency and optional pump flow. [FAO‑56 root-zone water balance](https://www.fao.org/4/X0490E/x0490e0e.htm)
+
+## Automatic crop identification in AgroDoctor · 4 December 2026
+
+With the online vision service configured, the upload screen identifies the crop and visible part of the plant from the photo. The selected plot is used to check where the report can be saved. Other crops and unclear identities can be reviewed as previews. Local research models still use the crop recorded on a potato or tomato plot. Produce screening reports visible damage or decay and needs more evidence to name a pathogen.
+
+When the local leaf model has a strong conflicting potato or tomato match, the automatic screening asks for a wider photo and leaves the crop unresolved. Reference photos exercise the screening path, while field accuracy still requires independent validation.
+
+## District scouting from the Community map · 4 December 2026
+
+Selecting a district shows the crop, the 28-day reporting period, and either a public count band or an explanation of the reporting threshold. The Farmer Chat shortcut prepares an editable district and crop question about field checks and photos. It opens district guidance without attaching the selected plot, a saved case, or any other farmer's screening.
+
+Browser verification covered a district with a report band, a district without public reports, and the editable AI handoff on a phone-sized viewport. A live Cumilla potato question returned a reply linked to the BAMIS crop disease guide. Community counts describe shared observations.
+
+Map sizing and district colors apply only to the map itself. The chat button keeps a compact icon and a readable label.
+
+## Farm Records audit · 4 December 2026
+
+Calendar reminders saved from an advisory are recognized across Bangla and English. Cash entries and storage events show the newest recorded dates first. An empty storage batch can still be inspected, and the event form explains when withdrawals and loss entries are unavailable.
+
+The Community map picker uses the same eligibility rules as sharing, including the 28-day Bangladesh date window. The map still publishes district bands only after three eligible farmers contribute. The offline notebook includes the alerts available at save time and asks before replacing the one encrypted plot copy on this device. That copy is a dated, read-only snapshot.
+
+## Price estimate without a saved quote · 4 December 2026
+
+The prices page links directly to the Department of Agricultural Marketing's daily report and shows the source link on imported rows when available. If there is no saved quote for the selected crop and price type, farmers can enter a price and estimate receipts after losses and costs. The estimate stays in the page and is labeled as farmer-entered. Today's official figures still need to be checked on the DAM report for the chosen market and price type.
+
+## Farm pages · 4 December 2026
+
+Select a farm card to open that farm’s location and crop plots. Farmers can edit the location, create plots, and update each plot’s name, area, and crop stage. Shortcuts select the chosen plot before opening weather, crop checks, or farm records. Live weather still needs a saved location and permission to use it.
+
+## Weather display feedback · 4 December 2026
+
+A complete dry forecast shows a clear no-rain message. The 24-, 48-, and 72-hour buttons highlight the selected window and show a loading message while it updates. The plot’s readiness threshold and forecast dates appear in the details. An info icon beside the update time links to the live weather source and licence.
+
+## Dashboard weather and workspace navigation · 4 December 2026
+
+The locale layout keeps the signed-in session and query cache active when moving between sections. The content uses a short opacity transition when motion is enabled. Weather now appears on Home and the former Rain route leads to the dashboard card.
+
+Saving a new plot selects it and opens the card. With consented coordinates, the card loads current conditions, estimated rainfall for the previous 24 hours and seven days, and the forecast with practical preparations. Farm locations are managed in Farms and plots. The card returns an unavailable state if the configured source fails. Past totals need complete hourly coverage and represent area-level estimates.
+
+The Open-Meteo request returned the weather fields for a public Sylhet location. Browser checks displayed that live result on desktop English and mobile Bangla, and verified plot creation, forecast retry, plot switching and navigation with reduced motion.
+
+## Farmer navigation · 4 December 2026
+
+The desktop sidebar and mobile More menu omit the Data and models entry. The demo home links to the evidence page through View sources. The production build, 91 frontend unit tests, and a browser check of both menus and source links passed.
+
+## Centered signup dialog · 4 December 2026
+
+Signup opens in a centered dialog with an image-free backdrop. The form scrolls on short screens and supports Escape and a close button. The gender selector offers a localized choice to withhold a response. The API stores that choice within the existing signup identity schema.
+
+The production build, six account and photo API tests, 91 frontend unit tests, and four targeted browser tests passed. The local preview verified the centered dialog in desktop English and mobile Bangla.
 
 ## AgroDoctor short- and long-term advice · 2 December 2026
 

@@ -75,7 +75,7 @@ PATTERNS = (
 def visual_guidance(crop: str, part: str) -> str:
     """Only ask for visible features relevant to the selected crop and camera mode."""
     parts = {'auto': {'leaf', 'produce'}, 'leaf': {'leaf'}, 'other': {'produce'}}
-    cues = sorted({cue for pattern in PATTERNS if crop in pattern.crops and pattern.part in parts.get(part, ())
+    cues = sorted({cue for pattern in PATTERNS if (crop == 'auto' or crop in pattern.crops) and pattern.part in parts.get(part, ())
                    for group in pattern.combinations for cue in group})
     if not cues:
         return ''

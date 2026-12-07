@@ -43,9 +43,11 @@ export function number(value: number|string, locale: Locale, fraction = 3) {
   return new Intl.NumberFormat(locale === 'bn' ? 'bn-BD' : 'en-BD', {maximumFractionDigits:fraction}).format(Number(value));
 }
 
-export function day(value: string, locale: Locale) {
+export function day(value: string, locale: Locale, options: Intl.DateTimeFormatOptions = {
+  month:'short', day:'numeric', year:'numeric',
+}) {
   const parsed = new Date(value + 'T00:00:00Z');
   return Number.isNaN(parsed.getTime()) ? value : new Intl.DateTimeFormat(locale === 'bn' ? 'bn-BD' : 'en-BD', {
-    month:'short', day:'numeric', year:'numeric', timeZone:'UTC',
+    ...options, timeZone:'UTC',
   }).format(parsed);
 }

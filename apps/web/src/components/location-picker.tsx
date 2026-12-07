@@ -42,18 +42,22 @@ export function LocationPicker({value,onChange,locale='en'}:{value:AreaSelection
  </div>;
 }
 
-export function FarmLocationEditor({farm,perform,onSaved,locale='en'}:{farm:Farm;perform:Perform;onSaved:()=>void;locale?:string}){
+export function FarmLocationEditor({farm,perform,locale='en'}:{farm:Farm;perform:Perform;locale?:string}){
  const qc=useQueryClient();const bn=locale==='bn';const t=(en:string,bnText:string)=>bn?bnText:en;
+ const [open,setOpen]=useState(false);
  const [selection,setSelection]=useState<AreaSelection|null>(()=>farm.latitude!=null&&farm.longitude!=null?{latitude:farm.latitude,longitude:farm.longitude,label:farm.location_name||farm.district,district:farm.district,country:farm.country||''}:null);
  const [consent,setConsent]=useState(false);const [saving,setSaving]=useState(false);
- return <div className="farm-location-editor"><h3>{t('Choose your farm area','আপনার খামারের এলাকা নির্বাচন করুন')}</h3>
+ return <details onToggle={event=>setOpen(event.currentTarget.open)}>
+  <summary>{farm.location_consent?t('Edit farm location','খামারের অবস্থান বদলান'):t('Set farm location','খামারের অবস্থান দিন')}</summary>
+  {open&&<div className="farm-location-editor"><h3>{t('Choose your farm area','আপনার খামারের এলাকা নির্বাচন করুন')}</h3>
   <LocationPicker value={selection} onChange={setSelection} locale={locale}/>
   <label className="checkbox-label"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>{t('Save this location for my farm and use it for live Open-Meteo weather.','এই অবস্থান খামারের জন্য সংরক্ষণ করুন এবং সরাসরি আবহাওয়ার তথ্যের জন্য Open-Meteo-তে ব্যবহার করুন।')}</label>
   <button type="button" className="btn primary full" disabled={!selection||!consent||saving} onClick={async()=>{setSaving(true);try{await perform(async()=>{
    const saved=await request<Farm>(`/farms/${farm.id}/location`,{method:'PATCH',body:JSON.stringify({latitude:selection!.latitude,longitude:selection!.longitude,location_name:selection!.label,district:selection!.district,country:selection!.country,location_consent:true})});
-   qc.setQueryData<Farm[]>(['farms'],previous=>previous?.map(item=>item.id===saved.id?saved:item));onSaved();
+   qc.setQueryData<Farm[]>(['farms'],previous=>previous?.map(item=>item.id===saved.id?saved:item));
   },t('Area saved. Live weather now uses your selected location.','এলাকা সংরক্ষিত হয়েছে। নির্বাচিত অবস্থানের আবহাওয়া দেখানো হচ্ছে।'))}finally{setSaving(false)}}}>{saving?<LoaderCircle className="spin" size={16}/>:<Check size={16}/>} {t('Save area & use live weather','এলাকা সংরক্ষণ ও আবহাওয়া দেখুন')}</button>
- </div>;
+ </div>}
+ </details>;
 }
 
 export function FarmCreateForm({perform,locale='en'}:{perform:Perform;locale?:string}){

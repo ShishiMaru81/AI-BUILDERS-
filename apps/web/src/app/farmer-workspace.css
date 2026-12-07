@@ -369,8 +369,59 @@ html.dark { color-scheme: dark; }
 .farm-shortcuts h2 { font-weight: 740; font-size: 1.26rem; margin: 0 0 10px; }
 .farm-shortcut-list {
   display: grid;
-  grid-template-columns: repeat(3,minmax(0,1fr));
+  grid-template-columns: repeat(2,minmax(0,1fr));
   gap: 10px;
+}
+.farm-shortcut-list:has(> a:nth-child(3)) { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.irrigation-planner { --irrigation-water:#22618a; display:grid; gap:16px; }
+.dark .irrigation-planner { --irrigation-water:#8cc5f0; }
+.irrigation-heading { display:flex; gap:12px; align-items:center; }
+.irrigation-heading .task-symbol { flex-shrink:0; }
+.irrigation-heading h2, .irrigation-heading p { margin:0; }
+.irrigation-heading p { color:var(--muted); }
+.irrigation-plot-facts { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin:0; }
+.irrigation-plot-facts > div { display:flex; gap:12px; align-items:center; padding:14px; border:1px solid var(--line); border-radius:12px; background:var(--surface); }
+.irrigation-plot-facts svg { flex:none; color:var(--irrigation-water); }
+.irrigation-plot-facts dt { color:var(--muted); font-size:.85rem; }
+.irrigation-plot-facts dd { margin:2px 0 0; font-weight:650; overflow-wrap:anywhere; }
+.irrigation-refresh { color:var(--muted); font-size:.85rem; }
+.irrigation-refresh time { font-weight:650; }
+.field-watch { display:grid; gap:16px; max-width:1100px; }
+.field-watch > .panel { margin:0; min-width:0; }
+.field-watch .farm-page-heading p { margin:4px 0 0; }
+.field-watch .farm-page-heading > svg { color:var(--primary); }
+.field-watch .farm-page-heading h1, .field-watch-visual h2 { margin:0; }
+.field-watch-map { height:clamp(320px,52vh,580px); width:100%; border-radius:13px; overflow:hidden; border:1px solid var(--line); background:var(--mint); }
+.field-watch-map-fallback { padding:14px; background:var(--mint); border-radius:12px; }
+.field-watch-actions, .field-watch-layers { margin-block:12px; }
+.field-watch-layers [aria-pressed=true] { background:var(--mint); border-color:var(--primary); font-weight:700; }
+.field-watch-reports { margin:0; padding:0; list-style:none; }
+.field-watch-reports li { border-top:1px solid var(--line); padding:10px 0; }
+.field-watch-reports p { margin:3px 0 0; }
+.field-image-fallback img { display:block; image-rendering:pixelated; width:min(100%,32rem); height:auto; margin:12px 0; }
+.field-watch-source { margin:0; }
+.irrigation-outlook { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; align-items:stretch; }
+.irrigation-outlook .panel { margin:0; min-width:0; }
+.irrigation-today { background:linear-gradient(160deg,var(--mint),var(--surface) 85%); }
+.irrigation-card-label { display:flex; align-items:center; gap:8px; }
+.irrigation-card-label h3 { margin:0; font-size:1.05rem; }
+.irrigation-card-label svg { flex:none; color:var(--irrigation-water); }
+.irrigation-planner .irrigation-amount { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 10px; margin:10px 0 6px; color:var(--text); }
+.irrigation-amount strong { color:var(--irrigation-water); font-size:clamp(2rem,3.3vw,3.35rem); line-height:1.1; letter-spacing:-.045em; overflow-wrap:anywhere; }
+.irrigation-rain { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:18px; border:1px solid var(--line); border-radius:10px; padding:10px; }
+.irrigation-rain strong { margin-inline-start:auto; }
+.irrigation-planner .irrigation-advice { margin:14px 0 0; color:var(--muted); font-size:.92rem; }
+.irrigation-bars { display:grid; gap:9px; list-style:none; margin:14px 0 0; padding:0; font-variant-numeric:tabular-nums; }
+.irrigation-bars li { display:grid; grid-template-columns:minmax(5ch,max-content) minmax(12px,1fr) minmax(8ch,max-content); align-items:center; gap:8px; font-size:.86rem; }
+.irrigation-bars li > :last-child { text-align:end; }
+.irrigation-bar-track { display:block; height:8px; overflow:hidden; border-radius:20px; background:var(--mint); }
+.irrigation-bar-track > span { display:block; height:100%; border-radius:inherit; background:var(--irrigation-water); }
+.irrigation-planner .irrigation-method, .irrigation-planner .irrigation-empty { margin:0; }
+.irrigation-empty p { margin-top:0; }
+@media (max-width:680px) {
+  .irrigation-plot-facts, .irrigation-outlook { grid-template-columns:minmax(0,1fr); }
+  .irrigation-plot-facts { gap:6px; }
+  .irrigation-plot-facts > div { padding:9px 12px; }
 }
 .farm-shortcut-list > a {
   display: grid;
@@ -389,6 +440,141 @@ html.dark { color-scheme: dark; }
 .farm-shortcut-list > a > svg { color: var(--muted); }
 .farm-shortcut-list strong { display: block; color: var(--text); font-size: .96rem; font-weight: 720; line-height: 1.3; }
 .farm-shortcut-list small { display: block; color: var(--muted); font-size: .78rem; margin-top: 4px; line-height: 1.4; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-page-enter { animation: workspace-fade-in .18s ease-out both; }
+  @keyframes workspace-fade-in {
+    from { opacity: .82; }
+    to { opacity: 1; }
+  }
+}
+
+.farmer-shell .plot-weather {
+  margin: 0;
+  min-width: 0;
+  scroll-margin-top: 86px;
+  overflow-wrap: anywhere;
+}
+.plot-weather-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px 16px;
+  flex-wrap: wrap;
+}
+.plot-weather-header :is(h2,p) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.plot-weather-header h2 { margin: 0 0 4px; }
+.plot-weather-header p { margin: 0; color: var(--muted); }
+.plot-weather-header svg { flex-shrink: 0; color: var(--primary); }
+.plot-weather-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  margin: 16px 0 12px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  overflow: hidden;
+}
+.plot-weather-metrics > div { background: var(--canvas); padding: 11px 14px; }
+.plot-weather-metrics dt { color: var(--muted); font-size: .84rem; }
+.plot-weather-metrics dd { margin: 2px 0 0; color: var(--text); font-size: 1.15rem; font-weight: 700; }
+.plot-weather-metrics dd small { font-size: .76rem; }
+.plot-weather-metrics dd span { color: var(--muted); font-size: .84rem; }
+.plot-weather-advice { font-weight: 600; }
+.plot-weather-actions { gap: 10px 18px; }
+.plot-weather-meta { display: flex; align-items: center; gap: 4px; margin-bottom: 10px; }
+.plot-weather-meta p { margin: 0; }
+.plot-weather-source {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 44px;
+  height: 44px;
+  border-radius: 8px;
+  color: var(--muted);
+}
+.plot-weather-source:hover { background: var(--mint); color: var(--text); }
+.plot-weather-details { margin-top: 14px; border-top: 1px solid var(--line); }
+.plot-weather-details summary, .farm-detail-location summary, .farm-plot-editor summary {
+  padding: 10px 0;
+  color: var(--primary);
+  font-weight: 650;
+  cursor: pointer;
+}
+.plot-weather-details .chart { min-width: 0; max-width: 100%; margin: 12px 0; }
+.plot-weather-details .plot-weather-window {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: min(100%, 380px);
+}
+.plot-weather-window button[aria-pressed='true'] {
+  color: var(--text);
+  background: var(--mint);
+  box-shadow: inset 0 0 0 1px var(--primary);
+  font-weight: 700;
+}
+.plot-weather-window-status { margin-block: 10px; }
+.plot-weather-window-status p { margin-block: 6px; }
+.plot-weather-dry { padding: 9px 12px; border-radius: 8px; background: var(--mint); }
+.farm-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 16px;
+}
+.farm-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: clamp(18px, 2.6vw, 26px);
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  scroll-margin-top: 88px;
+}
+.farm-card:hover { color: var(--text); background: var(--mint); border-color: var(--primary); }
+.farm-card h2 { margin: 0 0 10px; }
+.farm-card-location {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin: 0;
+  color: var(--muted);
+}
+.farm-card-location svg { flex-shrink: 0; margin-top: 2px; }
+.farm-card-plots { color: var(--muted); margin: 7px 0 16px; }
+.farm-card-action {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  color: var(--primary);
+  font-weight: 700;
+}
+.farm-detail-heading .farm-page-heading { margin-block: 5px 18px; }
+.farm-detail-heading h1, .farm-plot h3, .farm-detail-location { overflow-wrap: anywhere; }
+.farm-detail-location { scroll-margin-top: 88px; }
+.farm-detail-location .helper { margin-block: 8px 0; }
+.farm-plot { padding-block: 16px 6px; border-top: 1px solid var(--line); }
+.farm-plot + .farm-plot { margin-top: 8px; }
+.farm-plot h3 { margin: 0; font-size: 1.08rem; }
+.farm-plot p { color: var(--muted); margin: 5px 0 12px; }
+.farm-plot-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.farm-plot-editor form, #add-crop-plot form { max-width: 40rem; }
+
+@media (max-width: 580px) {
+  .plot-weather-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .plot-weather-metrics > div { padding: 9px 10px; }
+}
 .task-symbol { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 11px; }
 .rain-symbol { background: #e1eff6; color: #235671; }
 .market-symbol { background: #e8efcb; color: #3d5525; }
@@ -671,18 +857,3 @@ html.dark { color-scheme: dark; }
   .farm-top .farm-bell { display: none; }
   .farmer-shell .farm-workspace-main { padding-inline: 11px; }
 }
-
-.field-watch { display:grid; gap:16px; max-width:1100px; }
-.field-watch > .panel { margin:0; min-width:0; }
-.field-watch .farm-page-heading p { margin:4px 0 0; }
-.field-watch .farm-page-heading > svg { color:var(--primary); }
-.field-watch .farm-page-heading h1, .field-watch-visual h2 { margin:0; }
-.field-watch-map { height:clamp(320px,52vh,580px); width:100%; border-radius:13px; overflow:hidden; border:1px solid var(--line); background:var(--mint); }
-.field-watch-map-fallback { padding:14px; background:var(--mint); border-radius:12px; }
-.field-watch-actions, .field-watch-layers { margin-block:12px; }
-.field-watch-layers [aria-pressed=true] { background:var(--mint); border-color:var(--primary); font-weight:700; }
-.field-watch-reports { margin:0; padding:0; list-style:none; }
-.field-watch-reports li { border-top:1px solid var(--line); padding:10px 0; }
-.field-watch-reports p { margin:3px 0 0; }
-.field-image-fallback img { display:block; image-rendering:pixelated; width:min(100%,32rem); height:auto; margin:12px 0; }
-.field-watch-source { margin:0; }

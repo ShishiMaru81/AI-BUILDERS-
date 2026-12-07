@@ -1,6 +1,9 @@
-﻿import {test,expect} from '@playwright/test';
+import {test,expect} from '@playwright/test';
 test('farmer completes the connected software-first journey',async({page,request})=>{
  await page.goto('/en');await page.getByRole('button',{name:'Explore a demo farm'}).click();await expect(page.getByRole('heading',{name:'My farm',exact:true})).toBeVisible();
+ await expect(page.locator('.farm-rail')).toHaveCSS('background-color','rgb(21, 36, 55)');
+ await expect(page.locator('.field-photo')).toHaveCSS('background-image',/bangladesh-fieldscape\.webp/);
+ await expect(page.getByRole('region',{name:'Weather for your plot'})).toBeVisible();
  await page.getByRole('link',{name:'Check crop',exact:true}).click();
  // An intentionally flat, generated image exercises uncertainty without a licensed leaf photograph.
  const token=await page.evaluate(()=>localStorage.getItem('agrosphere-token'));
@@ -19,8 +22,12 @@ test('farmer completes the connected software-first journey',async({page,request
  if(capabilities.provider==='groq')await page.getByRole('button',{name:'This is a leaf · use local screening'}).click();
  await expect(page.getByRole('heading',{name:'Unable to classify reliably'})).toBeVisible();
  await expect(page.getByRole('link',{name:'Open',exact:true})).toBeVisible();
- await page.getByRole('link',{name:'Rain',exact:true}).click();await expect(page.getByText('Preparedness, explained.')).toBeVisible();await expect(page.getByText('Simulated scenario', {exact:true})).toBeVisible();
- await page.getByRole('button',{name:'72 hours'}).click();await expect(page.getByRole('heading',{name:'72-hour rain outlook'})).toBeVisible();
+ await page.getByRole('link',{name:'Home',exact:true}).click();
+ const weather=page.getByRole('region',{name:'Weather for your plot'});
+ await expect(weather.getByText('Sample weather',{exact:true})).toBeVisible();
+ await weather.getByText('Hourly rain and preparedness',{exact:true}).click();
+ await weather.getByRole('button',{name:'72 hours'}).click();
+ await expect(weather.getByText('Next 72 hours',{exact:true})).toBeVisible();
  await page.getByRole('link',{name:'Prices',exact:true}).click();
  await page.getByLabel('Transport (BDT)').fill('500');
  await page.getByLabel('Handling (BDT)').fill('100');
@@ -30,9 +37,11 @@ test('farmer completes the connected software-first journey',async({page,request
  await expect(page.getByText('৳16116.00',{exact:true})).toBeVisible();
  await expect(page.getByText('৳17708.00',{exact:true})).toBeVisible();
  await page.locator('.farm-rail summary').click();
+ await expect(page.locator('.farm-rail').getByRole('link',{name:'Data and models',exact:true})).toHaveCount(0);
  await page.getByRole('link',{name:'Actions',exact:true}).click();await expect(page.getByText('Review your net selling comparison')).toBeVisible();
  await page.getByRole('link',{name:'Future devices',exact:false}).click();await page.getByRole('button',{name:'Register virtual device'}).click();await page.getByRole('button',{name:'Send simulated reading'}).click();await expect(page.getByText('SIMULATED_DATA',{exact:true})).toBeVisible();
- await page.getByRole('link',{name:'Data and models',exact:true}).click();await expect(page.getByRole('heading',{name:'Data and models',exact:true})).toBeVisible();expect(token).toBeTruthy();
+ await page.getByRole('link',{name:'Home',exact:true}).click();
+ await page.getByRole('link',{name:'View sources',exact:true}).click();await expect(page.getByRole('heading',{name:'Data and models',exact:true})).toBeVisible();expect(token).toBeTruthy();
 });
 test('Bangla phone navigation exposes primary tasks and farm records',async({page})=>{
  await page.setViewportSize({width:360,height:800});
@@ -43,6 +52,7 @@ test('Bangla phone navigation exposes primary tasks and farm records',async({pag
  await more.click();
  const sheet=page.getByRole('dialog',{name:'আরও কাজ'});
  await expect(sheet.getByRole('link',{name:'খামারের খাতা'})).toBeVisible();
+ await expect(sheet.getByRole('link',{name:'তথ্য ও মডেল',exact:true})).toHaveCount(0);
  await page.keyboard.press('Escape');
  await expect(more).toBeFocused();
  await page.getByRole('link',{name:'ফসল পরীক্ষা',exact:true}).click();

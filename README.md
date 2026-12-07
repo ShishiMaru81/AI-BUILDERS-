@@ -10,7 +10,7 @@ AgroSphere is a bilingual farm workspace for Bangladesh. Farmers can screen crop
 | --- | --- |
 | **AgroDoctor AI** | Screen leaf and produce photos, review visible signs and uncertainty, save a case and compare a second view. [Model setup and limits](docs/agrodoctor-multicrop.md) |
 | **AgroDoctor Follow-up Copilot** | Compare photos, record crop changes, set plot reminders and review treatment references for a supported screening. [Follow-up workflow](#follow-up-with-agrodoctor) |
-| **FloodCrop AI** | Check rainfall for a farm with consented coordinates, review drainage or waterlogging preparedness, and follow official flood information links. [Set a farm location](docs/area-selection.md) |
+| **Plot weather** | See local conditions, recent rainfall and the rain outlook on Home for the selected plot. Open the hourly details for preparedness checks and official flood information. [Set a farm location](docs/area-selection.md) |
 | **KrishiMarket and AgroRescue** | Compare buyer offers after costs, browse fixed-price produce and optional auctions, and save harvest selling scenarios. Checkout records are for demo pickup or cash on delivery. [Marketplace](docs/marketplace.md) · [Harvest planner](docs/agrorescue.md) |
 | **Farmer Chat** | Ask questions in English, Bangla or common Banglish. The chat retrieves 34 bilingual guidance passages, can answer through Groq, and can show relevant published guidance during provider faults. Voice input depends on browser support. [Retrieval and sources](docs/farmer-chat-rag.md) |
 | **Farm tools** | Review crop calendars, reminders, expenses, storage batches and community crop reports. The offline notebook supports selected saved records. [Farm tools](docs/farm-tools-plan.md) |
@@ -44,7 +44,7 @@ The screenshot shows the Treatment tab on a demo potato late blight case.
 
 ## Field Watch satellite monitoring
 
-In **Farms and plots**, open **Field Watch** beside a crop plot. Draw and save its boundary, then select **Enable monitoring**. The worker checks for real Sentinel‑2 captures, publishes a report every seven days, and flags meaningful vegetation drops for a field visit. Capture dates, cloud screening and same-pixel comparisons are visible in the app. [Implementation plan](docs/field-watch-plan.md)
+In a farm, open **Field Watch** from a crop plot. Draw and save its boundary, then select **Enable monitoring**. The worker checks for real Sentinel‑2 captures, publishes a report every seven days, and flags meaningful vegetation drops for a field visit. Capture dates, cloud screening and same-pixel comparisons are visible in the app. [Implementation plan](docs/field-watch-plan.md)
 
 Docker Compose starts the satellite worker with the same database as the API. For a native installation, install the worker dependencies and run it from `apps/api` with the same `DATABASE_URL` as the API:
 

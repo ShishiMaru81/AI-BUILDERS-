@@ -15,12 +15,12 @@ test('appearance follows the browser across navigation, locale changes and reloa
   await nav.getByRole('link', {name: 'Check crop', exact: true}).click();
   await expect(page).toHaveURL(/\/en\/agrodoctor$/);
   await expect(page.getByRole('button', {name: 'Light theme', exact: true})).toBeVisible();
-  await nav.getByRole('link', {name: 'Rain', exact: true}).click();
-  await expect(page).toHaveURL(/\/en\/floodcrop$/);
+  await nav.getByRole('link', {name: 'Home', exact: true}).click();
+  await expect(page).toHaveURL(/\/en\/dashboard$/);
   await expect(workspace).toHaveCSS('background-color', 'rgb(21, 30, 24)');
 
   await page.locator('.farm-language').click();
-  await expect(page).toHaveURL(/\/bn\/floodcrop$/);
+  await expect(page).toHaveURL(/\/bn\/dashboard$/);
   await expect(html).toHaveAttribute('lang', 'bn');
   await page.reload();
   await expect(workspace).toHaveCSS('background-color', 'rgb(21, 30, 24)');

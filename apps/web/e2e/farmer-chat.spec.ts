@@ -24,6 +24,9 @@ async function openWorkspace(page: Page, locale = 'en', plots = [plot]) {
     const path = new URL(route.request().url()).pathname.replace('/api/v1', '');
     if (path.startsWith('/farmer-chat/')) return route.fallback();
     if (path.startsWith('/farm-tools/plots/')) return route.fulfill({json:{reminders:[],alerts:[],today:'2026-12-02'}});
+    if (/^\/flood\/plots\/[^/]+\/outlook$/.test(path)) {
+      return route.fulfill({status:503,json:{message:'Weather unavailable in the chat fixture'}});
+    }
     const preferences = {theme: 'light', language: locale, retraining_consent: false, selected_plot_id: plot.id};
     if (path === '/me' && route.request().method() === 'PATCH') return route.fulfill({json: {...preferences, ...route.request().postDataJSON()}});
     const values: Record<string, unknown> = {

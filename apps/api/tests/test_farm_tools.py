@@ -1,9 +1,9 @@
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
 from sqlalchemy import select
 
 from tests.test_platform import client, session
 from app.db import Record, Session, User
-from app.farm_tools import _today
+from app.farm_tools import DHAKA, _today
 from app.services import DemoWeatherProvider, preparedness
 
 
@@ -54,6 +54,17 @@ def test_storage_preserves_balances_and_cascades(client, session):
         assert db.get(Record, batch['id']) is None
 
 
+def test_ledger_uses_entry_dates_even_when_older_receipt_is_entered_last(client, session):
+    base = '/api/v1/farm-tools/plots/' + session['plot_id']
+    today = _today()
+    entry = {'kind': 'receipt', 'category': 'sale', 'amount_bdt': '12.50'}
+    assert client.post(base + '/ledger', json={**entry, 'label': 'Latest sale', 'date': str(today)}).is_success
+    assert client.post(base + '/ledger', json={
+        **entry, 'label': 'Earlier sale', 'date': str(today - timedelta(days=1)),
+    }).is_success
+    assert [row['label'] for row in client.get(base).json()['ledger']] == ['Latest sale', 'Earlier sale']
+
+
 def test_community_suppresses_small_counts_and_withdrawal(client, session):
     accounts = [session, *(client.post('/api/v1/auth/demo', json={}).json() for _ in range(2))]
     reports = []
@@ -82,6 +93,44 @@ def test_community_suppresses_small_counts_and_withdrawal(client, session):
     assert client.delete(aggregate + '/' + reports[1]).status_code == 404
     assert client.delete(aggregate + '/' + reports[0]).is_success
     assert all(row['band'] is None for row in client.get(aggregate).json()['districts'])
+
+
+def test_community_picker_only_returns_screenings_the_share_endpoint_accepts(client, session):
+    base = '/api/v1/farm-tools/plots/' + session['plot_id'] + '/community'
+    today = _today()
+    fixtures = [
+        ('tomato', False, today - timedelta(days=27), 'Eligible tomato'),
+        ('potato', False, today - timedelta(days=28), 'Too old'),
+        ('potato', True, today, 'Sample'),
+        ('corn', False, today, 'Unsupported crop'),
+    ]
+    with Session() as db:
+        plot = db.get(Record, session['plot_id'])
+        user = db.get(User, plot.owner_id)
+        user.is_demo = False
+        cases = [
+            Record(owner_id=user.id, kind='case', plot_id=plot.id,
+                   created_at=datetime.combine(observed_on, time(), DHAKA).astimezone(timezone.utc).isoformat(),
+                   payload={'crop': crop, 'meta': {'is_simulated': simulated}, 'classification': {'top_label': label}})
+            for crop, simulated, observed_on, label in fixtures
+        ]
+        db.add_all(cases)
+        db.flush()
+        case_ids = [case.id for case in cases]
+        db.commit()
+    response = client.get(base + '/candidates')
+    assert response.is_success
+    assert response.json() == [
+        {'id': case_ids[0], 'crop': 'tomato', 'observed_on': str(fixtures[0][2]), 'label': 'Eligible tomato'},
+    ]
+    for case_id in case_ids[1:]:
+        assert client.post(base, json={'case_id': case_id, 'consent': True}).status_code == 422
+    assert client.post(base, json={'case_id': case_ids[0], 'consent': True}).is_success
+    assert client.get(base + '/candidates').json() == []
+    assert client.delete('/api/v1/farm-tools/community/' + case_ids[0]).is_success
+    assert client.get(base + '/candidates').json()[0]['id'] == case_ids[0]
+    other = client.post('/api/v1/auth/demo', json={}).json()
+    assert client.get(base + '/candidates', headers={'Authorization': 'Bearer ' + other['token']}).status_code == 404
 
 
 def test_smart_alert_does_not_use_demo_and_can_be_dismissed(client, session):

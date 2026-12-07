@@ -7,11 +7,12 @@ test('a farmer saves a private boundary and enables satellite monitoring',async 
   expect(demo.ok()).toBeTruthy();
   const {token,plot_id:plotId} = await demo.json();
   const headers = {Authorization:'Bearer '+token};
+  const [farm] = await (await request.get(api+'/farms',{headers})).json();
   await page.addInitScript(value=>localStorage.setItem('agrosphere-token',value),token);
 
   try {
     await page.setViewportSize({width:390,height:844});
-    await page.goto('/en/farms');
+    await page.goto('/en/farms/'+farm.id);
     await page.getByRole('link',{name:'Field Watch'}).click();
     await expect(page).toHaveURL(new RegExp('field-watch/'+plotId+'$'));
     const map = page.getByRole('region',{name:'Plot boundary map'});
