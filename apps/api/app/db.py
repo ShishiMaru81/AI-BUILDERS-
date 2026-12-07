@@ -174,7 +174,9 @@ def ensure_compat_schema(target_engine) -> None:
                     conn.execute(text(f'ALTER TABLE sensor_readings ADD COLUMN {col_name} {col_type}'))
 
 
-if public_demo_enabled():
+from .cloud_config import hosted
+
+if public_demo_enabled() or hosted():
     url = os.getenv('DATABASE_URL') or os.getenv('POSTGRES_URL', '')
     if not url.startswith(('postgres://', 'postgresql://', 'postgresql+psycopg://')):
         raise RuntimeError('The hosted demo requires a PostgreSQL connection.')
@@ -188,7 +190,7 @@ elif url.startswith('postgresql://'):
 engine = create_engine(
     url,
     connect_args={'check_same_thread': False} if url.startswith('sqlite') else {},
-    **({'pool_pre_ping': True, 'pool_size': 2, 'max_overflow': 3} if public_demo_enabled() else {}),
+    **({'pool_pre_ping': True, 'pool_size': 2, 'max_overflow': 3} if public_demo_enabled() or hosted() else {}),
 )
 if url.startswith('sqlite'):
     @event.listens_for(engine, 'connect')

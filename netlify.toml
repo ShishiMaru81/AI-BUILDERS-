@@ -6,7 +6,7 @@
 [build.environment]
   NODE_VERSION = "24"
   NEXT_TELEMETRY_DISABLED = "1"
-  NEXT_PUBLIC_DEPLOYMENT_TIER = "free_demo"
+  NEXT_PUBLIC_DEPLOYMENT_TIER = "cloud_demo"
 
 [[headers]]
   for = "/*"

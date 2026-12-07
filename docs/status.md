@@ -1,3 +1,7 @@
+## Proposed cloud persistence patch · December 2026
+
+External PostgreSQL and private Supabase Storage replace disposable hosted data. Local storage remains supported. Live deployment, full API/UI/build/E2E tests, migration of existing files and free hosting capacity are not verified. Field Watch requires a separate running worker. Storage deletion failures after database commits require operator cleanup.
+
 ## Sign-in, signup, and profile editing · 5 December 2026
 
 Signup allows users to skip the profile photo. Account owners can edit their name, age, gender, address and national ID and add, replace or remove their photo from My account. Profile images are re-encoded without metadata and stored with the existing encrypted signup data. The profile endpoint never returns the national ID value. Sign-in contact and password remain account credentials, with account role managed separately.

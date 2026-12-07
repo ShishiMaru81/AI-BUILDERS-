@@ -1,5 +1,6 @@
 """Owner exports and account erasure without destroying commerce audit history."""
 from pathlib import Path
+from . import media_storage as media
 from sqlalchemy import delete,func,or_,select
 from .db import Reading,Record,SignupIdentity,Token,User
 from .doctor_photos import case_photo_paths
@@ -47,5 +48,5 @@ def erase_account(user,storage:Path):
         db.execute(delete(SignupIdentity).where(SignupIdentity.user_id==u.id))
         u.name='Deleted account';u.email=None;u.phone=None;u.age=None;u.password_hash=None;u.preferences={};u.is_active=False
         s.audit(db,None,'account.erased','user',u.id)
-    for path in files:path.unlink(missing_ok=True)
+    for path in files:media.delete_media(path,storage)
     return {'ok':True,'notice':'Profile/contact data removed. Closed order and immutable bid/audit history retain an anonymous identifier.'}

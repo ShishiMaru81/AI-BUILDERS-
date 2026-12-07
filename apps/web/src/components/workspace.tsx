@@ -118,8 +118,8 @@ function App({locale,page}:{locale:'en'|'bn';page:string}){
    <WorkspaceHeader locale={locale} route={route} farmer={farmer} demo={demo} dark={dark} unread={unreadCount}
     onTheme={()=>setDarkLocal(!dark)} onSignOut={()=>void signOut().then(()=>location.assign(`/${locale}`))}/>
    <main key={route} id="main-content" className="workspace-main farm-workspace-main workspace-page-enter">
-    {process.env.NEXT_PUBLIC_DEPLOYMENT_TIER==='free_demo'&&<div className="farm-message" role="note">
-      <Info size={19} aria-hidden/><span>{t('Hosted demo photos and records may reset. Export important cases.','অনলাইন ডেমোর ছবি ও রেকর্ড মুছে যেতে পারে। প্রয়োজনীয় রেকর্ড ডাউনলোড করুন।')}</span>
+    {process.env.NEXT_PUBLIC_DEPLOYMENT_TIER==='cloud_demo'&&<div className="farm-message" role="note">
+      <Info size={19} aria-hidden/><span>{t('Hosted demo: cloud storage and database have usage limits. Export important cases.','অনলাইন ডেমোর ক্লাউড স্টোরেজ ও ডেটাবেসের সীমা আছে। প্রয়োজনীয় রেকর্ড ডাউনলোড করুন।')}</span>
     </div>}
     {active!=='marketplace'&&!farmerHome&&!farmDetailId&&<div className="farm-page-heading">
       <div><h1>{title}</h1>{intro&&<p>{intro}</p>}</div>
