@@ -1,3 +1,5 @@
+'use client';
+
 import Link from 'next/link';
 import type {ReactNode} from 'react';
 import {ArrowRight, ArrowUpRight, Bell, Camera, Droplet, History, Info, ListChecks, MapPin, NotebookPen, ShoppingBasket, Sprout} from 'lucide-react';
@@ -41,6 +43,16 @@ export function FarmHome({locale,farm,plot,plotCrop,actions,plotControl,weather,
         </div>}
       </section>
       {weather}
+      <section className="panel">
+        <h2>{t('Your daily farm toolkit','প্রতিদিনের কৃষি সহায়তা')}</h2>
+        <div className="row wrap">
+          <button type="button" className="btn secondary" onClick={()=>window.dispatchEvent(new CustomEvent('agrosphere:open-farmer-chat',{detail:{plotId:plot?.id}}))}>{t('Ask AI by voice or text','কথা বলে বা লিখে AI-কে জিজ্ঞাসা করুন')}</button>
+          <Link className="btn secondary" href={link('farm-tools#calendar')}>{t('Crop calendar and alerts','ফসল পঞ্জিকা ও সতর্কতা')}</Link>
+          <Link className="btn secondary" href={link('farm-tools#ledger')}>{t('Profit planner','লাভের হিসাব')}</Link>
+          <a className="btn secondary" href="/offline-farm.html">{t('Open offline notebook','অফলাইন খাতা খুলুন')}</a>
+          <Link className="btn secondary" href={link('farm-tools#offline')}>{t('Refresh offline copy','অফলাইন কপি হালনাগাদ')}</Link>
+        </div>
+      </section>
       <section className="farm-shortcuts" aria-labelledby="farm-shortcuts-title">
         <h2 id="farm-shortcuts-title">{t('Farm tools','খামারের কাজ')}</h2>
         <div className="farm-shortcut-list">
