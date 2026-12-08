@@ -5,12 +5,12 @@ from decimal import Decimal, ROUND_UP
 from typing import Annotated, Literal
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, File, Form, UploadFile
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import farm_advisory, irrigation, market_service, soil_insights, sentinel_soil
+from . import farm_advisory, irrigation, market_service, soil_insights, sentinel_soil, soil_report
 from .db import Record, User, get_db, now
 from .district_prices_catalog import DISTRICT_OPTIONS, canonical_district
 from .identity import require_user
@@ -253,6 +253,14 @@ def soil_satellite(plot_id: str,user: Farmer,db: Db):
     data=dict(farm.payload)
     db.commit()
     return sentinel_soil.outlook(data)
+
+
+@router.post('/plots/{plot_id}/soil/scan')
+def scan_soil_report(plot_id: str,user: Farmer,db: Db,image: Annotated[UploadFile,File()],consent: Annotated[Literal['yes'],Form()]):
+    _plot_context(db,user,plot_id)
+    soil_report.throttle(user.id)
+    db.commit()
+    return soil_report.scan(image.file.read(8*1024*1024+1))
 
 
 @router.get('/plots/{plot_id}/soil/samples')
