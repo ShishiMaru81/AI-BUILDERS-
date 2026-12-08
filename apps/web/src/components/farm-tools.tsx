@@ -12,10 +12,11 @@ import {SeasonPlanner,FarmPerformanceReport} from './farm-season';
 import {StorageTracker} from './storage-tracker';
 import {CommunityReports} from './community-reports';
 import {IrrigationPlanner} from './irrigation-planner';
+import {SoilInsights} from './soil-insights';
 import {day, fields, number, stages, type FarmToolData, type Locale, type Localize, type Write} from './farm-tools-data';
 
 const tabs = [
-  ['calendar','Calendar & alerts','পঞ্জিকা ও সতর্কতা'], ['season','Season planner','মৌসুম পরিকল্পনা'], ['report','Farm report','খামার প্রতিবেদন'], ['irrigation','Irrigation','সেচ'], ['ledger','Cash ledger','আয়-ব্যয়'],
+  ['calendar','Calendar & alerts','পঞ্জিকা ও সতর্কতা'], ['season','Season planner','মৌসুম পরিকল্পনা'], ['report','Farm report','খামার প্রতিবেদন'], ['irrigation','Irrigation','সেচ'], ['soil','Soil insights','মাটির তথ্য'], ['ledger','Cash ledger','আয়-ব্যয়'],
   ['storage','Storage','সংরক্ষণ'], ['community','Community map','এলাকার মানচিত্র'], ['offline','Offline notebook','অফলাইন খাতা'],
 ] as const;
 function subscribeHash(callback:()=>void) {
@@ -207,6 +208,7 @@ export function FarmTools({locale, plot, userId, actions}: {locale:Locale; plot?
       {tab==='season'&&<SeasonPlanner {...props}/>}
       {tab==='report'&&<FarmPerformanceReport data={query.data} locale={locale}/>}
       {tab==='irrigation'&&<IrrigationPlanner locale={locale} plot={plot} base={base} userId={userId}/>}
+      {tab==='soil'&&<SoilInsights locale={locale} plot={plot} base={base} userId={userId}/>}
       {tab==='ledger'&&<FarmLedger {...props}/>}
       {tab==='storage'&&<StorageTracker {...props}/>}
       {tab==='community'&&<CommunityReports {...props}/>}

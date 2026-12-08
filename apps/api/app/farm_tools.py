@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import farm_advisory, irrigation, market_service
+from . import farm_advisory, irrigation, market_service, soil_insights
 from .db import Record, User, get_db, now
 from .district_prices_catalog import DISTRICT_OPTIONS, canonical_district
 from .identity import require_user
@@ -225,6 +225,14 @@ def set_planting(plot_id: str, body: Planting, user: Farmer):
         plot.payload = {**plot.payload, 'sowing_date': body.date.isoformat() if body.date else None, 'stage': body.stage}
         plot.updated_at = now()
     return {'ok': True}
+
+
+@router.get('/plots/{plot_id}/soil')
+def soil_outlook(plot_id: str, user: Farmer, db: Db):
+    _, farm = _plot_context(db, user, plot_id)
+    farm_data = dict(farm.payload)
+    db.commit()
+    return soil_insights.outlook(farm_data)
 
 
 @router.get('/plots/{plot_id}/irrigation')
