@@ -257,7 +257,7 @@ export function DoctorResult({result,locale='en',imgUrl,imgError,originalFile,or
    {imgError&&<p role="status">{imgError}</p>}
    <p className="row wrap"><strong>{t('Identified in the photo','ছবিতে যা শনাক্ত হয়েছে')}</strong> · {a.subject}</p>
    <p>{result.plot_name||t('Screening preview','পরীক্ষার প্রাথমিক ফল')}</p>
-   {result.save_notice&&<p role="status">{t('This result was not saved because the photo could not be matched to this plot.','ছবির ফসল জমির সঙ্গে মেলানো যায়নি। ফলটি শুধু এখানে দেখানো হচ্ছে।')}</p>}
+   {result.save_notice&&<p className="helper" role="status">{t('Photo analyzed. Select a matching plot to save the result.','ছবি বিশ্লেষণ হয়েছে। ফল সংরক্ষণ করতে মিল থাকা ফসলের জমি বেছে নিন।')}</p>}
    <h2>{heading}</h2>
    {a.signs.length>0&&<><h3>{t('Visible signs','দৃশ্যমান লক্ষণ')}</h3>
     <ul>{a.signs.map((sign,i)=><li key={i}>{sign}</li>)}</ul></>}
@@ -271,8 +271,7 @@ export function DoctorResult({result,locale='en',imgUrl,imgError,originalFile,or
    </div>}
    <FarmerActionCard result={result} locale={locale}/>
    {copilot}
-   <details><summary>{t('More checks from the photo','ছবি অনুযায়ী আরও যা দেখবেন')}</summary>
-    <ul>{result.advice.map((step,i)=><li key={i}>{step}</li>)}</ul></details>
+   {result.advice.length>0&&<section className="soil-details"><h3>{t('Next steps for this photo','ছবি অনুযায়ী করণীয়')}</h3><ul>{result.advice.map((step,i)=><li key={i}>{step}</li>)}</ul></section>}
    {potatoChecks}
   </section>;
  }
