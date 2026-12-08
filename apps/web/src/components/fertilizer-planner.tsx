@@ -16,8 +16,8 @@ export function SoilReportScanner({base,locale}:{base:string;locale:Locale}){
   try{const data=new FormData();data.append('image',file);data.append('consent','yes');setReport(await request<Scan>(base+'/soil/scan',{method:'POST',body:data}));}
   catch(e){setError((e as Error).message);}finally{lock.current=false;setBusy(false);}
  }
- return <section className="panel"><h3>{t('AI soil report scanner','AI মাটি পরীক্ষার রিপোর্ট স্ক্যানার')}</h3>
- <p>{t('Upload one clear photo of a single sample result. Cover personal identifiers before uploading. Groq transcribes visible entries; it does not test soil or determine fertilizer doses.','একটি নমুনার ফলাফলের পরিষ্কার ছবি দিন। ব্যক্তিগত তথ্য ঢেকে দিন। গ্রক শুধু দৃশ্যমান তথ্য পড়ে; মাটি পরীক্ষা বা সারের মাত্রা নির্ধারণ করে না।')}</p>
+ return <section id="soil-report" className="panel soil-feature"><h3>{t('AI soil report scanner','AI মাটি পরীক্ষার রিপোর্ট স্ক্যানার')}</h3>
+ <p>{t('Turn a clear soil report photo into readable nutrient values. Cover personal identifiers before uploading.','মাটি পরীক্ষার একটি পরিষ্কার ছবি থেকে পুষ্টির তথ্য পড়ুন। ব্যক্তিগত তথ্য ঢেকে দিন।')}</p>
  <label>{t('Report image (JPG, PNG, WebP, up to 8 MB)','রিপোর্টের ছবি (JPG, PNG, WebP, সর্বোচ্চ ৮ MB)')}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={e=>{const f=e.target.files?.[0];setFile(f&&f.size<=8*1024*1024?f:undefined);setError(f&&f.size>8*1024*1024?t('Image too large','ছবি বড়'): '');setReport(undefined);setConsent(false);}}/></label>
  <label><input type="checkbox" checked={consent} disabled={busy} onChange={e=>setConsent(e.target.checked)}/> {t('I consent to sending this image to Groq for transcription. AgroSphere does not save the report image.','রিপোর্ট পড়তে ছবিটি গ্রক-এ পাঠাতে সম্মত। AgroSphere রিপোর্টের ছবি সংরক্ষণ করে না।')}</label>
  <button className="btn primary" type="button" disabled={!file||!consent||busy} onClick={()=>void scan()}>{busy?t('Reading report…','রিপোর্ট পড়া হচ্ছে…'):t('Scan report','রিপোর্ট স্ক্যান করুন')}</button>
@@ -35,8 +35,8 @@ export function FertilizerPlanner({plot,locale}:{plot:Plot;locale:Locale}){
  const classNames=[t('Optimum','উপযুক্ত'),t('Medium','মধ্যম'),t('Low','কম'),t('Very low','অতি কম')];
  const fmt=(x:number)=>number(x,locale,2);
  const costReady=prices.every(v=>v.trim()!==''&&Number.isFinite(Number(v))&&Number(v)>=0&&Number(v)<=100000);
- return <section className="panel"><h3>{t('Smart fertilizer planner','স্মার্ট সার পরিকল্পনা')}</h3><p>{plot.name} · {fmt(Number(plot.area_acres))} {t('acres','একর')}</p>
- <p>{t('BARC FRG-2024 seasonal NPK ranges for selected varieties. Not an exact dose. Soil test methods, crop history, organic fertilizer and local conditions affect the final recommendation.','BARC FRG-2024 নির্দিষ্ট জাতের মৌসুমি NPK সীমা। এটি নির্দিষ্ট মাত্রা নয়। পরীক্ষার পদ্ধতি, পূর্ববর্তী ফসল, জৈব সার ও স্থানীয় অবস্থা বিবেচনা করতে হবে।')}</p>
+ return <section id="soil-fertilizer" className="panel soil-feature"><h3>{t('Smart fertilizer planner','স্মার্ট সার পরিকল্পনা')}</h3><p>{plot.name} · {fmt(Number(plot.area_acres))} {t('acres','একর')}</p>
+ <p>{t('Plan seasonal NPK fertilizer ranges and costs using confirmed soil fertility classes. BARC FRG-2024 · not an exact dose.','নিশ্চিত মাটির উর্বরতা শ্রেণি অনুযায়ী মৌসুমি NPK সারের সীমা ও খরচ হিসাব করুন। BARC FRG-2024 · নির্দিষ্ট মাত্রা নয়।')}</p>
  {!supported?<p>{t('Verified tables currently cover potato and winter/summer tomato only. Ask an extension officer for this crop.','যাচাই করা টেবিল আপাতত আলু ও শীত/গ্রীষ্মকালীন টমেটোর জন্য। এই ফসলের জন্য কৃষি কর্মকর্তার পরামর্শ নিন।')}</p>:<>
  {plot.crop==='tomato'&&<label>{t('Season','মৌসুম')}<select value={crop} onChange={e=>{setCrop(e.target.value as Crop);setConfirmed(false);}}><option value="tomato_winter">{t('Winter tomato','শীতকালীন টমেটো')}</option><option value="tomato_summer">{t('Summer tomato','গ্রীষ্মকালীন টমেটো')}</option></select></label>}
  <p>{t('Guide yield goal','গাইডের ফলন লক্ষ্য')}: {crop==='potato'?'30 ± 3':crop==='tomato_winter'?'75 ± 7.5':'45 ± 4.5'} t/ha</p>
