@@ -80,6 +80,7 @@ from .schemas import (
     WatchInput,
     WatchPatch,
 )
+from . import weather_resilience
 from .services import (
     DemoWeatherProvider,
     Esp32HttpAdapter,
@@ -1297,7 +1298,8 @@ def outlook(
     db.commit()  # Release the read connection before the network call.
     provider = OpenMeteoProvider() if mode == 'LIVE' else DemoWeatherProvider()
     try:
-        forecast = provider.forecast(lat if lat is not None else 24.0023, lon if lon is not None else 90.4264)
+        forecast = (weather_resilience.forecast(lat, lon, horizon_hours) if mode == 'LIVE' and os.getenv('HOSTING_TIER') == 'cloud_demo'
+                    else provider.forecast(lat if lat is not None else 24.0023, lon if lon is not None else 90.4264))
         data = preparedness(forecast, horizon_hours, low_lying)
     except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
         import logging

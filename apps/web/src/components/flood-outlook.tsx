@@ -36,7 +36,8 @@ export function PlotWeather({locale, plot, farm, demo, loading, locationFailed, 
       '/flood/plots/' + encodeURIComponent(plot!.id) + '/outlook?horizon_hours=' + horizon + '&mode=' + mode,
       {signal},
     ),
-    staleTime: 300_000,
+    staleTime: 600_000,
+    refetchOnWindowFocus: false,
     enabled,
     retry: false,
   });
@@ -50,13 +51,14 @@ export function PlotWeather({locale, plot, farm, demo, loading, locationFailed, 
     weekday: 'short', hour: 'numeric', timeZone: 'Asia/Dhaka',
   });
   const farmLink = '/' + locale + '/farms' + (farm ? '/' + encodeURIComponent(farm.id) + '#farm-location' : '');
+  const backup=data?.meta.source_name==='MET Norway';
   const values = [
     [t('Next ' + horizon + ' hours', 'পরের ' + numbers.format(horizon) + ' ঘণ্টা'), expired ? null : data?.total_mm, units],
     [t('Past 24 hours', 'গত ২৪ ঘণ্টা'), data?.recent_rain?.last_24h_mm, units],
     [t('Past 7 days', 'গত ৭ দিন'), data?.recent_rain?.last_7d_mm, units],
-    [t('Temperature', 'তাপমাত্রা'), data?.conditions?.temperature_c, '°C'],
-    [t('Humidity', 'আর্দ্রতা'), data?.conditions?.humidity_pct, '%'],
-    [t('Wind', 'বাতাস'), data?.conditions?.wind_kmh, t('km/h', 'কিমি/ঘণ্টা')],
+    [backup?t('Forecast temperature','পূর্বাভাসের তাপমাত্রা'):t('Temperature', 'তাপমাত্রা'), data?.conditions?.temperature_c, '°C'],
+    [backup?t('Forecast humidity','পূর্বাভাসের আর্দ্রতা'):t('Humidity', 'আর্দ্রতা'), data?.conditions?.humidity_pct, '%'],
+    [backup?t('Forecast wind','পূর্বাভাসের বাতাস'):t('Wind', 'বাতাস'), data?.conditions?.wind_kmh, t('km/h', 'কিমি/ঘণ্টা')],
   ] as const;
 
   return <section className="panel plot-weather" id="plot-weather" aria-labelledby="plot-weather-title">
@@ -83,10 +85,10 @@ export function PlotWeather({locale, plot, farm, demo, loading, locationFailed, 
         <Link className="btn secondary" href={farmLink}>{t('Set farm location', 'খামারের অবস্থান দিন')}</Link>
       </> : <>
         {forecast.isPending && !details && <p role="status">{t('Loading weather for this plot…', 'এই জমির আবহাওয়া লোড হচ্ছে…')}</p>}
-        {forecast.isError && <p role="alert">{t('Weather is unavailable. Check again shortly.', 'আবহাওয়ার তথ্য পাওয়া যাচ্ছে না। কিছুক্ষণ পর আবার দেখুন।')}</p>}
+        {forecast.isError && <p role="alert">{t('Forecast unavailable for this window. Try 24 or 48 hours in the details below.', 'এই সময়সীমার পূর্বাভাস নেই। নিচে ২৪ বা ৪৮ ঘণ্টা বেছে দেখুন।')}</p>}
         {data && <>
           <dl className="plot-weather-metrics">
-            {values.map(([label, value, unit]) => <div key={label}>
+            {values.filter(([,value])=>!backup||value!=null).map(([label, value, unit]) => <div key={label}>
               <dt>{label}</dt>
               <dd>{value == null ? <span>{t('Unavailable', 'তথ্য নেই')}</span> : <>{numbers.format(value)} <small>{unit}</small></>}</dd>
             </div>)}
@@ -104,11 +106,11 @@ export function PlotWeather({locale, plot, farm, demo, loading, locationFailed, 
               {data.meta.is_simulated
                 ? t('Sample figures for the demo farm.', 'ডেমো খামারের নমুনা তথ্য।')
                 : t('Weather and rainfall are estimates for the farm area.', 'আবহাওয়া ও বৃষ্টিপাত খামারের এলাকার আনুমানিক তথ্য।')}
-              {data.meta.retrieved_at && ' ' + t('Updated ', 'হালনাগাদ ') + formatTime(data.meta.retrieved_at, locale) + '.'}
+              {backup&&' MET Norway · CC BY 4.0. '}{data.meta.retrieved_at && ' ' + t('Updated ', 'হালনাগাদ ') + formatTime(data.meta.retrieved_at, locale) + '.'}
             </p>
-            {!data.meta.is_simulated && <a className="plot-weather-source" href="https://open-meteo.com/en/licence"
+            {!data.meta.is_simulated && <a className="plot-weather-source" href={backup?'https://api.met.no/':'https://open-meteo.com/en/licence'}
               target="_blank" rel="noreferrer" title={t('Weather data source and licence', 'আবহাওয়ার তথ্যের উৎস ও লাইসেন্স')}
-              aria-label={t('Weather data source and licence (Open-Meteo, CC BY 4.0)', 'আবহাওয়ার তথ্যের উৎস ও লাইসেন্স (Open-Meteo, CC BY 4.0)')}>
+              aria-label={t('Weather data source and licence','আবহাওয়ার তথ্যের উৎস ও লাইসেন্স')}>
               <Info size={18} aria-hidden/>
             </a>}
           </div>
