@@ -51,6 +51,7 @@ export function FarmHome({locale,farm,plot,plotCrop,actions,plotControl,weather,
           <Link className="btn secondary" href={link('farm-tools#season')}>{t('Season planner','মৌসুম পরিকল্পনা')}</Link>
           <Link className="btn secondary" href={link('farm-tools#report')}>{t('Farm performance report','খামারের প্রতিবেদন')}</Link>
           <Link className="btn secondary" href={link('farm-tools#soil')}>{t('Smart Soil Intelligence','স্মার্ট মাটির তথ্য')}</Link>
+          <Link className="btn secondary" href={link('farm-tools#irrigation')}>{t('Water calculator','সেচের পানি হিসাব')}</Link>
           <Link className="btn secondary" href={link('farm-tools#ledger')}>{t('Profit planner','লাভের হিসাব')}</Link>
           <a className="btn secondary" href="/offline-farm.html">{t('Open offline notebook','অফলাইন খাতা খুলুন')}</a>
           <Link className="btn secondary" href={link('farm-tools#offline')}>{t('Refresh offline copy','অফলাইন কপি হালনাগাদ')}</Link>

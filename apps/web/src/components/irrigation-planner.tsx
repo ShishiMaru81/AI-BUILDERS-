@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import {WaterCalculator} from './water-calculator';
 import {useQuery} from '@tanstack/react-query';
 import {CalendarDays, CloudRain, Droplet, Leaf, MapPin, RefreshCw, Ruler} from 'lucide-react';
 import {ApiError, formatTime, request} from '@/lib/api';
@@ -62,7 +63,7 @@ export function IrrigationPlanner({plot, locale, base, userId}: {
     </dl>
 
     {!supported ? <section className="panel">
-      <p>{t('Choose a tomato or potato plot for an irrigation estimate.', 'সেচের হিসাব দেখতে টমেটো বা আলুর জমি বেছে নিন।')}</p>
+      <p>{t('Automatic crop-stage forecast supports tomato and potato. The water calculator below works for any plot.', 'স্বয়ংক্রিয় পূর্বাভাস টমেটো ও আলুর জন্য। নিচের পানির হিসাব সব জমির জন্য ব্যবহার করুন।')}</p>
     </section> : forecast.isPending ? <section className="panel" role="status">
       {t('Getting the forecast and calculating water needs…', 'পূর্বাভাস থেকে পানির চাহিদা হিসাব হচ্ছে…')}
     </section> : forecast.isError || !plan || !today ? <section className="panel irrigation-empty">
@@ -137,5 +138,6 @@ export function IrrigationPlanner({plot, locale, base, userId}: {
         </div>
       </details>
     </>}
+    <WaterCalculator key={plot.id} plot={plot} locale={locale}/>
   </section>;
 }

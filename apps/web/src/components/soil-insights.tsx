@@ -37,5 +37,6 @@ export function SoilInsights({locale,plot,base,userId}:{locale:Locale;plot:Plot;
     <h3>{t('What this cannot measure','যা এটি মাপতে পারে না')}</h3>
     <p>{t('Available nitrogen, phosphorus, potassium, salinity and exact plot pH require soil samples. Do not choose fertilizer or irrigation doses from these estimates alone.','সহজলভ্য নাইট্রোজেন, ফসফরাস, পটাশিয়াম, লবণাক্ততা ও জমির সঠিক পিএইচ জানতে মাটির নমুনা পরীক্ষা দরকার। শুধু এই অনুমান দেখে সার বা সেচের পরিমাণ ঠিক করবেন না।')}</p>
     <a href="https://srdi.gov.bd/" target="_blank" rel="noreferrer">{t('Soil Resource Development Institute (Bangladesh)','মৃত্তিকা সম্পদ উন্নয়ন ইনস্টিটিউট')}</a>
+    <a className="btn secondary" href="#irrigation">{t('Calculate irrigation water','সেচের পানি হিসাব করুন')}</a>
   </section><SoilMeasurements locale={locale} plot={plot} base={base} userId={userId}/></>;
 }
