@@ -11,14 +11,14 @@ from collections import OrderedDict, deque
 from datetime import datetime, timedelta, timezone
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .db import Token, User, fixture_contact, get_db
-from .identity import user_view
+from .identity import require_user, user_view
 
 router = APIRouter(prefix='/api/v1/auth', tags=['authentication'])
 
@@ -158,3 +158,28 @@ def login(body: Credentials, request: Request, db: Session = Depends(get_db)):
     response = issue_session(db, user)
     db.commit()
     return response
+
+
+@router.get('/sessions')
+def session_summary(user: User = Depends(require_user), db: Session = Depends(get_db)):
+    """Return only a count; never expose token digests or other users."""
+    now = datetime.now(timezone.utc)
+    active = 0
+    for expiry in db.scalars(select(Token.expires).where(Token.user_id == user.id)):
+        try:
+            value = datetime.fromisoformat(expiry)
+            if value.tzinfo is not None and value > now:
+                active += 1
+        except (ValueError, TypeError):
+            continue
+    return {'active_sessions': active}
+
+
+@router.delete('/sessions/others')
+def revoke_other_sessions(authorization: str = Header(), user: User = Depends(require_user),
+                          db: Session = Depends(get_db)):
+    """Revoke this owner's other sessions, leaving the caller signed in."""
+    current = hashlib.sha256(authorization.partition(' ')[2].encode()).hexdigest()
+    db.execute(delete(Token).where(Token.user_id == user.id, Token.id != current))
+    db.commit()
+    return {'ok': True}

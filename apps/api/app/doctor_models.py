@@ -330,7 +330,7 @@ class DoctorRegistry:
         except HTTPException as exc:
             if exc.status_code not in (429, 502, 503, 504):
                 raise
-            if part == 'leaf' and crop in ('potato', 'tomato') and follow_up is None:
+            if part == 'leaf' and crop in CROPS and follow_up is None:
                 try:
                     return {**self.infer(image, crop), 'fallback_reason': 'vision_unavailable'}
                 except ModelBrokenError:
