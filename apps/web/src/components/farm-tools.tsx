@@ -163,9 +163,10 @@ export function FarmTools({locale, plot, userId, actions}: {locale:Locale; plot?
   const qc=useQueryClient();
   const base='/farm-tools/plots/'+plot?.id;
   const key=['farm-tools',userId,plot?.id];
+  const independent=tab==='soil'||tab==='irrigation';
   const query=useQuery({
-    queryKey:key, queryFn:({signal})=>request<FarmToolData>(base,{signal}), enabled:!!plot,
-    refetchInterval:60_000,
+    queryKey:key, queryFn:({signal})=>request<FarmToolData>(base,{signal}), enabled:!!plot&&!independent,
+    refetchInterval:60_000, staleTime:30_000, refetchOnWindowFocus:false,
   });
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
@@ -189,30 +190,23 @@ export function FarmTools({locale, plot, userId, actions}: {locale:Locale; plot?
       <a href="/offline-farm.html">{t('Open offline notebook','অফলাইন খাতা খুলুন')}</a>
     </div>
   </section>;
-  if(query.isPending)return <p role="status">{t('Loading plot tools…','জমির কাজ লোড হচ্ছে…')}</p>;
-  if(query.isError)return <section className="panel">
-    <p className="error" role="alert">{query.error.message}</p>
-    <div className="row wrap">
-      <button className="btn secondary" onClick={()=>void query.refetch()}>{t('Retry','আবার চেষ্টা করুন')}</button>
-      <a className="btn secondary" href="/offline-farm.html">{t('Open offline notebook','অফলাইন খাতা খুলুন')}</a>
-    </div>
-  </section>;
-  const props={data:query.data,base,locale,t,write,busy};
+  const props=query.data?{data:query.data,base,locale,t,write,busy}:null;
   return <div className="farm-tools">
     <nav className="farm-tool-tabs" aria-label={t('Farm tools','খামারের কাজ')}>
       {tabs.map(([id,en,bn])=><a aria-current={tab===id?'page':undefined} href={'#'+id} key={id}>{t(en,bn)}</a>)}
     </nav>
     {error&&<p className="error" role="alert">{error}</p>}
-    <div key={tab} className="ui-plot-panel ui-reveal">
-      {tab==='calendar'&&<Calendar {...props}/>}
-      {tab==='season'&&<SeasonPlanner {...props}/>}
-      {tab==='report'&&<FarmPerformanceReport data={query.data} locale={locale}/>}
+    <div key={tab+plot.id} className="ui-plot-panel ui-reveal">
+      {!independent&&!props&&<section className="panel" role="status">{query.isError?<><p>{t('Plot records could not be loaded.','জমির রেকর্ড পাওয়া যায়নি।')}</p><button type="button" className="btn secondary" onClick={()=>void query.refetch()}>{t('Retry','আবার চেষ্টা করুন')}</button></>:<p>{t('Loading plot records…','জমির রেকর্ড আনা হচ্ছে…')}</p>}</section>}
+      {tab==='calendar'&&props&&<Calendar {...props}/>}
+      {tab==='season'&&props&&<SeasonPlanner {...props}/>}
+      {tab==='report'&&props&&<FarmPerformanceReport data={props.data} locale={locale}/>}
       {tab==='irrigation'&&<IrrigationPlanner locale={locale} plot={plot} base={base} userId={userId}/>}
       {tab==='soil'&&<SoilInsights locale={locale} plot={plot} base={base} userId={userId}/>}
-      {tab==='ledger'&&<FarmLedger {...props}/>}
-      {tab==='storage'&&<StorageTracker {...props}/>}
-      {tab==='community'&&<CommunityReports {...props}/>}
-      {tab==='offline'&&<OfflineNotebook {...props} actions={actions}/>}
+      {tab==='ledger'&&props&&<FarmLedger {...props}/>}
+      {tab==='storage'&&props&&<StorageTracker {...props}/>}
+      {tab==='community'&&props&&<CommunityReports {...props}/>}
+      {tab==='offline'&&props&&<OfflineNotebook {...props} actions={actions}/>}
     </div>
   </div>;
 }

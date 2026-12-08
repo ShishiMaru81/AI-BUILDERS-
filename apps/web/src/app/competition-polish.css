@@ -54,3 +54,14 @@
 @media(max-width:720px){.soil-actions {grid-template-columns:1fr;}.soil-metrics {grid-template-columns:repeat(2,minmax(0,1fr));}.soil-hero-symbol {display:none;}.soil-hero {padding:22px;}.farmer-shell .farm-workspace-main{padding-bottom:120px;}}
 @media(max-width:380px){.soil-metrics {grid-template-columns:1fr;}}
 @media(prefers-reduced-motion:reduce){.competition-tool {transition:none;}}
+
+/* Final interaction polish */
+.soil-review-actions {display:grid;gap:10px;padding:14px;border:1px solid var(--line);border-radius:12px;margin:14px 0;background:var(--canvas);}
+.soil-review-actions .btn {justify-self:start;}
+.soil-success {padding:12px;border-left:3px solid var(--primary);background:var(--mint);border-radius:8px;}
+.soil-feature .form-grid {gap:14px;}
+.soil-feature .form-grid label {min-width:0;}
+.soil-feature input[type=file] {max-width:100%;padding:12px;background:var(--canvas);border:1px dashed var(--control-line);border-radius:10px;}
+.farmer-shell .soil-feature .checkbox-label {align-items:flex-start;line-height:1.5;}
+.soil-feature form {scroll-margin-top:18px;}
+@media(max-width:640px){.soil-feature .form-grid {grid-template-columns:minmax(0,1fr);}.soil-feature .table-wrap{max-width:100%;overflow-x:auto;}.soil-review-actions .btn {width:100%;}}

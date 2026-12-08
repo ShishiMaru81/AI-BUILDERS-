@@ -6,6 +6,7 @@ from math import isfinite
 import logging
 
 import httpx
+from . import weather_quota
 from PIL import Image
 from fastapi import HTTPException
 
@@ -24,7 +25,7 @@ def numeric(value, lo, hi):
 
 
 def _modeled_conditions(lat, lon, now, endpoint, model):
-    response = httpx.get(endpoint, params={'latitude':lat,'longitude':lon,
+    response = weather_quota.get(endpoint, params={'latitude':lat,'longitude':lon,
         'hourly':','.join((*MOISTURE,TEMP)), 'forecast_days':1,'past_days':1,
         'timezone':'UTC','temperature_unit':'celsius'}, timeout=8)
     response.raise_for_status()

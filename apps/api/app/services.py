@@ -15,6 +15,7 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP, localcontext
 from pathlib import Path
 from typing import Any, Protocol
 import httpx
+from . import weather_quota
 from PIL import Image, ImageFilter, ImageStat
 
 MAX_PRICE_BDT_PER_KG = Decimal('100000.00')
@@ -171,7 +172,7 @@ class OpenMeteoProvider:
                       precipitation_unit='mm')
         if include_current:
             params['current'] = 'precipitation'
-        response = httpx.get(
+        response = weather_quota.get(
             'https://api.open-meteo.com/v1/forecast',
             params=params,
             timeout=8,
@@ -218,7 +219,7 @@ class OpenMeteoProvider:
         return et0, rain
 
     def forecast(self, lat: float, lon: float) -> dict[str, Any]:
-        r = httpx.get(
+        r = weather_quota.get(
             'https://api.open-meteo.com/v1/forecast',
             params=dict(
                 latitude=lat,
