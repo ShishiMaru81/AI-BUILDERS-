@@ -76,7 +76,10 @@ export async function verifyDeployment(
   }={},
 ){
   const api=backendUrl(env.NEXT_PUBLIC_API_URL);
-  const origin=env.DEPLOY_PRIME_URL||env.URL;
+  const siteUrl=env.CONTEXT==='production'
+    ? env.URL||env.DEPLOY_PRIME_URL
+    : env.DEPLOY_PRIME_URL||env.URL;
+  const origin=siteUrl ? new URL(siteUrl).origin : undefined;
   const host=new URL(api).hostname;
 
   // DNS special-use check for hostnames (OP-04). Literal IPs already rejected in backendUrl.
@@ -102,7 +105,7 @@ export async function verifyDeployment(
     if(now()-started>totalDeadlineMs)break;
     try{
       const response=await fetcher(`${api}/health`, {
-        headers: origin ? {Origin: new URL(origin).origin} : {},
+        headers: origin ? {Origin: origin} : {},
         signal: AbortSignal.timeout(25_000),
       });
       if(!response.ok){
@@ -113,8 +116,8 @@ export async function verifyDeployment(
       }
       const data=await response.json();
       if(data.status!=='ok')throw new Error('Backend did not return the AgroSphere health response.');
-      if(origin && response.headers.get('access-control-allow-origin')!==new URL(origin).origin){
-        throw new Error('Backend CORS_ORIGINS must include this Netlify site origin before browser uploads and sign-in can work.');
+      if(origin && response.headers.get('access-control-allow-origin')!==origin){
+        throw new Error(`Backend CORS_ORIGINS must include ${origin} before browser uploads and sign-in can work`);
       }
       return {api, healthy:true, cors_checked:Boolean(origin), attempts_used: attempt+1};
     }catch(error){

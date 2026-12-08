@@ -81,3 +81,24 @@ test('warm-up retries wait with backoff instead of burning attempts in milliseco
   assert.deepEqual(waits, [1000, 2000]);
   assert.ok(waits.reduce((a, b) => a + b, 0) >= 3000);
 });
+
+test('production checks the public site origin and previews check their own origin', async () => {
+  const env = {
+    NEXT_PUBLIC_API_URL: 'https://api.example.org/api/v1',
+    URL: 'https://agrosphere.netlify.app',
+    DEPLOY_PRIME_URL: 'https://deploy-preview-1--agrosphere.netlify.app',
+  };
+  for (const [context, origin] of [['production', env.URL], ['deploy-preview', env.DEPLOY_PRIME_URL]]) {
+    const verifyOrigin = async (_url, options) => {
+      assert.equal(options.headers.Origin, origin);
+      return new Response(JSON.stringify({status: 'ok'}), {
+        headers: {'access-control-allow-origin': origin},
+      });
+    };
+    const result = await verifyDeployment({...env, CONTEXT: context}, verifyOrigin, {
+      attempts: 1,
+      resolveDns: async () => [],
+    });
+    assert.equal(result.cors_checked, true);
+  }
+});
