@@ -44,3 +44,25 @@ def test_soil_endpoint_enforces_plot_ownership(client,session,monkeypatch):
     assert client.get(path).status_code==200
     other=client.post('/api/v1/auth/demo',json={}).json()
     assert client.get(path,headers={'Authorization':'Bearer '+other['token']}).status_code==404
+
+
+def test_soil_uses_dedicated_global_model_if_primary_missing(monkeypatch):
+    now=datetime(2026,12,8,10,tzinfo=timezone.utc)
+    calls=[]
+    def get(url,**kwargs):
+        calls.append(url)
+        return httpx.Response(200,request=httpx.Request('GET',url),json={'hourly':{'time':['2026-12-08T10:00'],s.MOISTURE[0]:[None if url==s.WEATHER else .31]},'hourly_units':{s.MOISTURE[0]:'m³/m³'}})
+    monkeypatch.setattr(s.httpx,'get',get)
+    result=s.modeled_conditions(23,90,now)
+    assert calls==[s.WEATHER,s.ICON]
+    assert result['model']=='DWD ICON Global' and result['values'][s.MOISTURE[0]]==31
+
+def test_soil_rate_limit_is_not_retried(monkeypatch):
+    calls=[]
+    def get(url,**kwargs):
+        calls.append(url)
+        return httpx.Response(429,request=httpx.Request('GET',url))
+    monkeypatch.setattr(s.httpx,'get',get)
+    result=s.modeled_conditions(23,90,datetime.now(timezone.utc))
+    assert calls==[s.WEATHER]
+    assert result['status']=='unavailable' and result['reason']=='http_429'

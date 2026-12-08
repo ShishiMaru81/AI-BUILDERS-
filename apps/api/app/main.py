@@ -1299,7 +1299,10 @@ def outlook(
     try:
         forecast = provider.forecast(lat if lat is not None else 24.0023, lon if lon is not None else 90.4264)
         data = preparedness(forecast, horizon_hours, low_lying)
-    except (httpx.HTTPError, ValueError, KeyError, TypeError):
+    except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
+        import logging
+        status = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
+        logging.getLogger('uvicorn.error').warning('Weather forecast failed: %s status=%s', type(exc).__name__, status)
         data = None
 
     with market_service.transaction() as tx:

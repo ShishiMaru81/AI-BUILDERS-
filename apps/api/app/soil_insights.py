@@ -3,12 +3,15 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone, timedelta
 from io import BytesIO
 from math import isfinite
+import logging
 
 import httpx
 from PIL import Image
 from fastapi import HTTPException
 
 WEATHER = 'https://api.open-meteo.com/v1/forecast'
+ICON = 'https://api.open-meteo.com/v1/dwd-icon'
+logger = logging.getLogger('uvicorn.error')
 WCS = 'https://maps.isric.org/mapserv'
 # SoilGrids mapped integer values divided by documented conversion factors.
 PROPERTIES = {'phh2o':(10,0,14), 'soc':(10,0,1000), 'nitrogen':(100,0,100)}
@@ -20,8 +23,8 @@ def numeric(value, lo, hi):
     return type(value) in (int,float) and isfinite(value) and lo <= value <= hi
 
 
-def modeled_conditions(lat, lon, now):
-    response = httpx.get(WEATHER, params={'latitude':lat,'longitude':lon,
+def _modeled_conditions(lat, lon, now, endpoint, model):
+    response = httpx.get(endpoint, params={'latitude':lat,'longitude':lon,
         'hourly':','.join((*MOISTURE,TEMP)), 'forecast_days':1,'past_days':1,
         'timezone':'UTC','temperature_unit':'celsius'}, timeout=8)
     response.raise_for_status()
@@ -43,7 +46,28 @@ def modeled_conditions(lat, lon, now):
     val=arr[i] if i<len(arr) else None
     values[TEMP]=val if units.get(TEMP)=='°C' and numeric(val,-80,100) else None
     return {'status':'available' if any(v is not None for v in values.values()) else 'unavailable',
-            'time':stamp.isoformat(),'values':values}
+            'time':stamp.isoformat(),'values':values,'model':model}
+
+
+def modeled_conditions(lat, lon, now):
+    # Try a dedicated global model if best-match data is missing.
+    # Both are Open-Meteo services, not independent network providers.
+    reason = 'no_recent_values'
+    for endpoint,model in ((WEATHER,'Best match'),(ICON,'DWD ICON Global')):
+        try:
+            data=_modeled_conditions(lat,lon,now,endpoint,model)
+            if data['status']=='available':
+                return data
+            reason='no_recent_values'
+        except httpx.HTTPStatusError as exc:
+            reason='http_'+str(exc.response.status_code)
+            logger.warning('Soil weather model %s returned %s',model,reason)
+            if exc.response.status_code in (401,403,429):
+                break  # Avoid retrying quota or authorization failures.
+        except (httpx.HTTPError,ValueError,KeyError,TypeError,IndexError,AttributeError,OverflowError) as exc:
+            reason=type(exc).__name__
+            logger.warning('Soil weather model %s failed (%s)',model,reason)
+    return {'status':'unavailable','time':None,'values':{},'reason':reason}
 
 
 def mapped_property(lat,lon,name):

@@ -6,7 +6,7 @@ import type {Plot} from '@/lib/types';
 import {number,type Locale} from './farm-tools-data';
 import {SoilMeasurements} from './soil-measurements';
 
-type Soil = {checked_at:string;location:string;weather:{status:string;time:string|null;values:Record<string,number|null>};
+type Soil = {checked_at:string;location:string;weather:{status:string;time:string|null;model?:string;reason?:string;values:Record<string,number|null>};
   soilgrids:{status:string;depth_cm:string;resolution_m:number;values:Record<string,number|null>}};
 
 export function SoilInsights({locale,plot,base,userId}:{locale:Locale;plot:Plot;base:string;userId:string}) {
@@ -26,8 +26,9 @@ export function SoilInsights({locale,plot,base,userId}:{locale:Locale;plot:Plot;
     {q.data&&<><div className="row wrap between"><span>{q.data.location} · {t('Checked','যাচাই')} {formatTime(q.data.checked_at,locale)}</span>
       <button className="btn secondary" disabled={q.isFetching} onClick={()=>void q.refetch()}>{t('Refresh','হালনাগাদ')}</button></div>
       <h3>{t('Current modeled moisture & temperature','বর্তমান মডেলভিত্তিক আর্দ্রতা ও তাপমাত্রা')}</h3>
-      <p><a href="https://open-meteo.com/en/docs" target="_blank" rel="noreferrer">Open-Meteo</a> · {t('Regional weather-model grid, not a sensor reading.','আবহাওয়া মডেলের গ্রিড, সেন্সরের মাপ নয়।')} {q.data.weather.time&&formatTime(q.data.weather.time,locale)}</p>
+      <p><a href="https://open-meteo.com/en/docs" target="_blank" rel="noreferrer">Open-Meteo</a> · {t('Regional weather-model grid, not a sensor reading.','আবহাওয়া মডেলের গ্রিড, সেন্সরের মাপ নয়।')} {q.data.weather.model&&' · '+q.data.weather.model} {q.data.weather.time&&formatTime(q.data.weather.time,locale)}</p>
       <dl className="farm-tool-totals">{[['0–1','soil_moisture_0_to_1cm'],['1–3','soil_moisture_1_to_3cm'],['3–9','soil_moisture_3_to_9cm'],['9–27','soil_moisture_9_to_27cm']].map(([depth,key])=><div key={key}><dt>{depth} cm · {t('Volumetric water','পানির আয়তন')}</dt><dd>{val(q.data!.weather.values[key],'%')}</dd></div>)}<div><dt>{t('Surface soil temperature','মাটির উপরিভাগের তাপমাত্রা')}</dt><dd>{val(q.data.weather.values.soil_temperature_0cm,' °C')}</dd></div></dl>
+      {q.data.weather.status==='unavailable'&&<p role="status">{q.data.weather.reason==='http_429'?t('Weather API rate limit reached. Try again later.','আবহাওয়া API-এর সীমা শেষ। পরে চেষ্টা করুন।'):t('No usable current weather-model data returned. SoilGrids and satellite results are independent.','বর্তমান আবহাওয়া মডেলের তথ্য পাওয়া যায়নি। মাটির মানচিত্র ও উপগ্রহের তথ্য আলাদা।')}</p>}
       <h3>{t('Mapped topsoil chemistry (0–5 cm)','মানচিত্রভিত্তিক উপরের মাটির রাসায়নিক তথ্য (০–৫ সেমি)')}</h3>
       <p><a href="https://soilgrids.org" target="_blank" rel="noreferrer">ISRIC SoilGrids</a> · {t('250 m source grid; historical modeled estimates, not live chemistry.','২৫০ মিটার উৎস গ্রিড; ঐতিহাসিক মডেলের অনুমান, সরাসরি রাসায়নিক পরীক্ষা নয়।')}</p>
       <dl className="farm-tool-totals"><div><dt>pH ({t('water','পানি')})</dt><dd>{val(q.data.soilgrids.values.phh2o)}</dd></div><div><dt>{t('Organic carbon','জৈব কার্বন')}</dt><dd>{val(q.data.soilgrids.values.soc,' g/kg')}</dd></div><div><dt>{t('Total nitrogen','মোট নাইট্রোজেন')}</dt><dd>{val(q.data.soilgrids.values.nitrogen,' g/kg')}</dd></div></dl>
