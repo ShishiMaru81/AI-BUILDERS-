@@ -4,6 +4,7 @@ import {useQuery} from '@tanstack/react-query';
 import {ApiError,formatTime,request} from '@/lib/api';
 import type {Plot} from '@/lib/types';
 import {number,type Locale} from './farm-tools-data';
+import {SoilMeasurements} from './soil-measurements';
 
 type Soil = {checked_at:string;location:string;weather:{status:string;time:string|null;values:Record<string,number|null>};
   soilgrids:{status:string;depth_cm:string;resolution_m:number;values:Record<string,number|null>}};
@@ -14,8 +15,8 @@ export function SoilInsights({locale,plot,base,userId}:{locale:Locale;plot:Plot;
     staleTime:15*60*1000,retry:false,refetchOnWindowFocus:false});
   const val=(x:number|null|undefined,unit='')=>x==null?t('Unavailable','পাওয়া যায়নি'):number(x,locale,2)+unit;
   const location=q.error instanceof ApiError&&q.error.status===409;
-  return <section className="panel">
-    <h2>{t('Soil insights','মাটির তথ্য ও আর্দ্রতা')}</h2>
+  return <><section className="panel">
+    <h2>{t('Smart Soil Intelligence','স্মার্ট মাটির তথ্য')}</h2>
     <p><strong>{plot.name}</strong> · {t('Location-based estimates, not a laboratory soil test.','অবস্থানভিত্তিক আনুমানিক তথ্য, পরীক্ষাগারের মাটি পরীক্ষা নয়।')}</p>
     <p>{t('Only the farm coordinates are sent to the data services when you open this tool.','এই সুবিধা খুললে তথ্য সেবায় শুধু খামারের অবস্থানের স্থানাঙ্ক পাঠানো হয়।')}</p>
     {q.isPending&&<p role="status">{t('Fetching soil data…','মাটির তথ্য আনা হচ্ছে…')}</p>}
@@ -35,5 +36,5 @@ export function SoilInsights({locale,plot,base,userId}:{locale:Locale;plot:Plot;
     <h3>{t('What this cannot measure','যা এটি মাপতে পারে না')}</h3>
     <p>{t('Available nitrogen, phosphorus, potassium, salinity and exact plot pH require soil samples. Do not choose fertilizer or irrigation doses from these estimates alone.','সহজলভ্য নাইট্রোজেন, ফসফরাস, পটাশিয়াম, লবণাক্ততা ও জমির সঠিক পিএইচ জানতে মাটির নমুনা পরীক্ষা দরকার। শুধু এই অনুমান দেখে সার বা সেচের পরিমাণ ঠিক করবেন না।')}</p>
     <a href="https://srdi.gov.bd/" target="_blank" rel="noreferrer">{t('Soil Resource Development Institute (Bangladesh)','মৃত্তিকা সম্পদ উন্নয়ন ইনস্টিটিউট')}</a>
-  </section>;
+  </section><SoilMeasurements locale={locale} plot={plot} base={base} userId={userId}/></>;
 }
