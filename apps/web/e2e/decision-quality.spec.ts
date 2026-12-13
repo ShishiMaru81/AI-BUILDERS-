@@ -2,6 +2,28 @@ import {expect, test} from '@playwright/test';
 
 // These cases create isolated demo conversations. Never use a live API here.
 const api = process.env.E2E_API_URL || 'http://127.0.0.1:8000/api/v1';
+test('saved selling plan and hypothetical loss appear together in plot chat', async ({page,request,baseURL}) => {
+  test.skip(!baseURL || ![api,baseURL].every(url=>['localhost','127.0.0.1'].includes(new URL(url).hostname)));
+  const {token, plot_id} = await (await request.post(api+'/auth/demo', {data:{}})).json();
+  const headers = {Authorization:'Bearer '+token};
+  const plan = await request.post(api+'/rescue/plans', {headers, data:{
+    plot_id, scenario_mode:'DEMO', ready_to_sell:true, harvested_kg:'100', cold_storage:true,
+    hold_price_bdt:'50', hold_loss_pct:'10', storage_cost_bdt:'400',
+    options:[{label:'Local',price_bdt:'42',transport_bdt:'300'}],
+  }});
+  expect(plan.ok()).toBeTruthy();
+  await page.route('**/api/v1/**', route=>route.request().url().startsWith(api+'/')?route.continue():route.abort());
+  await page.addInitScript(t=>localStorage.setItem('agrosphere-token',t), token);
+  await page.goto('/en/dashboard');
+  await page.getByRole('button',{name:'Farmer chat',exact:true}).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox').fill('Should I sell now or wait?');
+  await dialog.getByRole('textbox').press('Enter');
+  for (const term of ['Simulated sale plan','৳3900.00','৳4100.00','৳47.78/kg','hypothetical','14.00%','৳200.00']) {
+    await expect(dialog).toContainText(term);
+  }
+  await expect(dialog.getByRole('link',{name:'Open sale planner'})).toHaveAttribute('href','/en/agrorescue');
+});
 for (const bn of [false, true]) {
   test(`rain and buyer decisions agree with the demo evidence (${bn ? 'bn' : 'en'})`, async ({page, baseURL}) => {
     const local = (url: string) => ['127.0.0.1', 'localhost'].includes(new URL(url).hostname);

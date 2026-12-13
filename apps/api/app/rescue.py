@@ -81,11 +81,11 @@ def _owned(db: Session, user: User, record_id: str, kind: str) -> Record:
     return row
 
 
-def _rows(db: Session, user: User, kind: str, plot_id: str | None = None):
+def _rows(db: Session, user: User, kind: str, plot_id: str | None = None, *, limit: int | None = None):
     query = select(Record).where(Record.owner_id == user.id, Record.kind == kind)
     if plot_id is not None:
         query = query.where(Record.plot_id == plot_id)
-    return db.scalars(query.order_by(Record.created_at.desc(), Record.id.desc()))
+    return db.scalars(query.order_by(Record.created_at.desc(), Record.id.desc()).limit(limit))
 
 
 def _money(value: Decimal) -> str:
@@ -142,7 +142,7 @@ def _quote_date_reason(raw) -> str | None:
 
 def _evidence(db: Session, user: User, plot_id: str, warnings: list[str]) -> dict:
     """Save narrow summaries, excluding photos, personal notes and symptom text."""
-    weather_row = next(iter(_rows(db, user, 'weather', plot_id)), None)
+    weather_row = _rows(db, user, 'weather', plot_id, limit=1).first()
     weather = None
     if weather_row:
         effective = compute_effective_weather(weather_row.payload)
@@ -165,7 +165,7 @@ def _evidence(db: Session, user: User, plot_id: str, warnings: list[str]) -> dic
     else:
         warnings.append('weather_missing')
 
-    case_row = next(iter(_rows(db, user, 'case', plot_id)), None)
+    case_row = _rows(db, user, 'case', plot_id, limit=1).first()
     case = None
     if case_row:
         data = case_row.payload

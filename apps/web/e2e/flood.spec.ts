@@ -59,7 +59,7 @@ test('a new plot opens its weather with recent rain, retry and the correct saved
     const weather = page.getByRole('region',{name:'Weather for your plot'});
     await expect(page.getByLabel('Select plot',{exact:true})).toHaveValue(newPlot.id);
     await expect(weather.getByText('Sylhet location · New tomato plot')).toBeVisible();
-    await expect(weather.getByRole('alert')).toContainText('Weather is unavailable');
+    await expect(weather.getByRole('alert')).toContainText('Forecast unavailable for this window');
     expect(requests.every(url => url.pathname.includes(newPlot.id) && url.searchParams.get('mode') === 'LIVE')).toBeTruthy();
     fail = false;
     await weather.getByRole('button',{name:'Retry forecast'}).click();

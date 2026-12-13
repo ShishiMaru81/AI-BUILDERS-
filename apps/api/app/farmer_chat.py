@@ -13,6 +13,7 @@ from typing import Annotated, Literal
 import httpx
 from pydantic import BaseModel, StringConstraints
 
+from . import harvest_brief, weather_resilience
 from .doctor_treatment import chat_treatment
 from .farmer_chat_market import BUYER_ROLE, calculate_market_turn
 from .farmer_chat_scope import classify_local, language_hint, local_reply
@@ -250,6 +251,25 @@ def without_recount(text):
                     if sentence.strip() and not re.search(count,unicodedata.normalize('NFC',sentence),re.I))
 
 
+_MEASUREMENT = re.compile(
+    r'(?<![\d.])\d+(?:\.\d+)?\s*(?:°\s*[cf]|mm\b|kg\b|lit(?:er|re)s?\b|days?\b|hours?\b|'
+    r'মিমি|কেজি|লিটার|দিন|ঘণ্টা|টাকা|bdt\b|taka\b)|(?:৳|bdt\b)\s*\d+(?:\.\d+)?', re.I)
+
+
+def _unsupported_measurements(reply, ids, sources):
+    """Conservative numeric check, including units. A real citation alone is insufficient."""
+    def measurements(value):
+        text = value.translate(str.maketrans('০১২৩৪৫৬৭৮৯','0123456789')).casefold()
+        return {re.sub(r'\s+', '', item) for item in _MEASUREMENT.findall(text)}
+    claimed = measurements(reply)
+    if not claimed:
+        return False
+    supplied = set()
+    for key in ids:
+        supplied.update(measurements(sources[key].get('detail') or ''))
+    return not claimed.issubset(supplied)
+
+
 def unsupported_crop_advice(text):
     return bool(re.search(
         r'\d\s*(?:%|percent|শতাংশ)|শতকরা|fungicide|pesticide|insecticide|herbicide|bactericide|'
@@ -323,6 +343,8 @@ _TASK_TITLES_BN = {
     'Refresh weather for your selected area': 'নির্বাচিত এলাকার আবহাওয়া হালনাগাদ করুন',
     'Start your first crop screening': 'প্রথমবার ফসলের ছবি পরীক্ষা করুন',
     'Compare selling options': 'বিক্রির বিকল্পগুলো তুলনা করুন',
+    'Review your crop selling plan': 'ফসল বিক্রির পরিকল্পনা যাচাই করুন',
+    'Review your crop photo screening': 'ফসলের ছবির পরীক্ষার ফল দেখুন',
 }
 
 
@@ -364,6 +386,12 @@ def make_turn(question, locale, history, state, context, quote_lookup=None, boar
                            recent_topic=state.get('topic'), has_case=bool(context.get('case_id')))
     if result := local_reply(scope, fallback_lang):
         return result, state
+
+    if harvest_brief.BRIEF.fullmatch(question.strip()):
+        bn = fallback_lang == 'bn' or 'bikri korbo' in question.lower()
+        return harvest_brief.reply(context, _rain_preparation(context, bn), bn), {
+            'topic':'briefing', 'crop':(context.get('plot') or {}).get('crop',''), 'last_farm_question':question,
+        }
 
     treatment_crops = {_CROPS.get(crop_id, (crop_id,))[0].casefold() for crop_id in crop_names}
     if treatment := chat_treatment(question, fallback_lang, treatment_crops,
@@ -524,6 +552,11 @@ def make_turn(question, locale, history, state, context, quote_lookup=None, boar
             record('quotes',t('Recorded market quotes','সংরক্ষিত বাজারদর'), quotes,
                    quote_details)
         action('navigate','/agrorescue','Compare selling options','বিক্রির বিকল্প তুলনা করুন')
+        if quotes:
+            # Preserve the date, trade type and unit together. Don't reprice a saved observation.
+            intro = t('Saved observations. Confirm the current offer with the buyer.',
+                      'সংরক্ষিত বাজারদর। বর্তমান দর ক্রেতার সঙ্গে নিশ্চিত করুন।')
+            return output(intro + '\n' + quote_details, 'tool', ['quotes'])
     if topic=='briefing':
         tasks = context.get('tasks',[])
         record('tasks',t('Open tasks for this plot','এই জমির অসমাপ্ত কাজ'), tasks,
@@ -535,11 +568,14 @@ def make_turn(question, locale, history, state, context, quote_lookup=None, boar
         weather = None
         if not needs_warning and same_district and context.get('coordinates'):
             try:
-                forecast = OpenMeteoProvider().forecast(*context['coordinates'])
+                forecast = (weather_resilience.forecast(*context['coordinates'], 24)
+                            if os.getenv('HOSTING_TIER') == 'cloud_demo'
+                            else OpenMeteoProvider().forecast(*context['coordinates']))
                 data = preparedness(forecast,24)
                 if data['meta']['mode'] == 'LIVE' and data['meta']['freshness'] == 'fresh':
                     weather = pick(data,('total_mm','horizon_hours','valid_from','horizon_valid_until'))
                     weather['status'] = 'live plot forecast'
+                    weather['source'] = data['meta'].get('source_name','Open-Meteo')
             except (httpx.HTTPError, ValueError, KeyError, TypeError):
                 pass
         if weather is None and same_district:
@@ -630,9 +666,10 @@ def make_turn(question, locale, history, state, context, quote_lookup=None, boar
         if not needs_warning and weather.get('status') == 'live plot forecast':
             start, end = (dhaka_forecast_time(weather[key]) for key in ('valid_from', 'horizon_valid_until'))
             amount = weather['total_mm']
-            text = t(f'Open-Meteo forecasts {amount} mm of rain at the selected plot from {start} to {end} '
+            source_bn = 'ওপেন-মেটিও' if provider == 'Open-Meteo' else provider
+            text = t(f'{provider} forecasts {amount} mm of rain at the selected plot from {start} to {end} '
                      '(Bangladesh time). Check the rain outlook again before planning field work.',
-                     f'ওপেন-মেটিও অনুযায়ী নির্বাচিত জমিতে {start} থেকে {end} পর্যন্ত (বাংলাদেশ সময়) '
+                     f'{source_bn} অনুযায়ী নির্বাচিত জমিতে {start} থেকে {end} পর্যন্ত (বাংলাদেশ সময়) '
                      f'{amount} মিমি বৃষ্টির পূর্বাভাস। মাঠের কাজ ঠিক করার আগে আবার পূর্বাভাস দেখুন।')
             if bn:
                 text = text.translate(str.maketrans('0123456789', '০১২৩৪৫৬৭৮৯'))
@@ -657,6 +694,8 @@ def make_turn(question, locale, history, state, context, quote_lookup=None, boar
         reply = None
     ids = answer.get('citations') or []
     ids = [i for i in ids if isinstance(i,str) and i in sources] if isinstance(ids,list) else []
+    if reply and _unsupported_measurements(reply, ids, sources):
+        reply = None
     if guide_ids:
         if reply and set(ids).intersection(guide_ids) and not unsupported_crop_advice(reply):
             if additional:

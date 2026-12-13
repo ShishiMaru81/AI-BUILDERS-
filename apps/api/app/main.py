@@ -80,7 +80,7 @@ from .schemas import (
     WatchInput,
     WatchPatch,
 )
-from . import weather_resilience
+from . import harvest_brief, weather_resilience
 from .services import (
     DemoWeatherProvider,
     Esp32HttpAdapter,
@@ -158,6 +158,7 @@ app.add_middleware(
 
 @app.middleware('http')
 async def request_headers(request: Request, call_next):
+    started = monotonic()
     request.state.request_id = uuid4().hex
     path = request.url.path.rstrip('/')
     if (public_demo_enabled() and request.method == 'POST' and path.startswith('/api/v1/auth/')
@@ -168,7 +169,15 @@ async def request_headers(request: Request, call_next):
         response = JSONResponse({'message': 'This account action is unavailable on this deployment.'}, status_code=403)
     else:
         response = await call_next(request)
+    elapsed = (monotonic() - started) * 1000
+    if elapsed >= 2000 or response.status_code >= 500:
+        # Only route templates, never account identifiers, coordinates, prompts or file paths.
+        route = getattr(request.scope.get('route'), 'path', 'unmatched')
+        logging.getLogger(__name__).warning(
+            'API method=%s route=%s status=%d duration_ms=%.0f request_id=%s',
+            request.method, route, response.status_code, elapsed, request.state.request_id)
     response.headers.update({
+        'Server-Timing': f'app;dur={elapsed:.1f}',
         'X-Request-ID': request.state.request_id,
         'X-Content-Type-Options': 'nosniff',
         'Cache-Control': 'no-store',
@@ -998,8 +1007,10 @@ def upload(
         raise HTTPException(422, 'Research preview requires one potato or tomato photo of the selected part without a plot.')
     if plot_crop is not None and selected_crop not in (plot_crop, 'auto'):
         raise HTTPException(422, 'Selected crop must match the plot crop. Choose or create a matching plot.')
-    recent = [r for r in records(db, user, 'case') if r.created_at > (datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat()]
-    if len(recent) >= 6:
+    cutoff = (datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat()
+    recent = db.scalar(select(func.count()).select_from(Record).where(
+        Record.owner_id == user.id, Record.kind == 'case', Record.created_at > cutoff))
+    if recent >= 6:
         raise HTTPException(429, 'Upload limit: six images per minute')
     data = read_upload(image)
     second_data = read_upload(follow_up_image) if follow_up_image is not None else None
@@ -2199,6 +2210,8 @@ def farmer_message(body: farmer_chat.ChatInput, user: Farmer, db: Db, request: R
     if len(history)>=80:
         raise HTTPException(409,'This conversation is full. Start a new chat.')
     snapshot = _chat_snapshot(db,user,plot,case)
+    if plot and harvest_brief.BRIEF.fullmatch(body.message.strip()):
+        snapshot['harvest'] = harvest_brief.load_evidence(db, user, plot, case)
     state = thread.payload.get('state',{}) if thread else {}
     farm_id = plot.farm_id if plot else None
     db.commit()

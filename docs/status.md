@@ -1,3 +1,15 @@
+## Harvest and screening follow-up · 13 December 2026
+
+See [worked examples, evaluation results and release checks](competition/harvest-and-screening.md). The same review branch includes both rounds of API work. The web changes in this round are browser tests only. No deployment or production data changes were made.
+
+- Farmer Chat connects a saved AgroRescue plan with the same plot's weather, photo and Field Watch status in English, Bengali and selected Banglish phrases. It calculates the hypothetical margin, required later price and loss ceiling from declared inputs. The calculation cannot predict market changes or crop damage.
+- Cloud screening checks image quality before upload and rejects unusable second photos without replacing the first. An unrelated photo cannot inherit a speculative crop or provider advice. Local weights were exercised on 752 archived images. The separate potato stress sample received zero named results out of 300, including 100 from supported categories. External performance remains unestablished.
+- Chat preserves recorded market rows, checks selected measurements against cited text and labels the forecast provider. These checks cover explicit numeric formats and cannot detect every unsupported statement. Weather calls for independent locations can proceed concurrently. Field Watch separates worker delay, provider trouble and stale imagery.
+- The local production web build, type checking, all 113 web tests and all 69 Chromium tests passed. The browser suite passed twice using the pinned local crop bundles. Five obsolete browser checks now exercise the corresponding current workflow, including no submission with an unavailable model and automatic detection for unsaved previews. Three screening flows that previously failed now run with the local models installed. Whole-project web lint retained eight existing warnings and no errors. Changed browser files passed ESLint.
+- Local decision benchmark rerun passed 48/48 requests. The pilot tool passed three tests. The independent concurrency script verified all users in 1, 5 and 20 user runs. The local database and media recovery exercise used synthetic records. Docker was unavailable on this host. No hosted capacity, production restore, real satellite capture, live provider accuracy, independent field study or partner commitment is claimed.
+
+The final full API run passed 494 tests with four warnings, including the synthetic restoration drill, reference checks, concurrent weather requests and harvest calculations. The earlier browser failures below describe the first round with missing weights. The release checks above supersede that result.
+
 ## Farmer decisions · 13 December 2026
 
 Prepared against deployment revision `8c27395`. The changes are limited to the API, test files, offline evaluation scripts and documentation. The frontend source, public assets, deployed services and production data remain unchanged. The existing English site accepted a normal sign-in and sign-out. The live check covered access only. All new decision tests used synthetic records on a local build.
