@@ -2,8 +2,6 @@
 
 AgroSphere is a bilingual farm workspace for Bangladesh. Farmers can screen crop photos, prepare for heavy rain, compare selling options and manage their farm records in English or Bangla.
 
-![Earlier demo screenshot of AgroSphere dashboard showing a Gazipur demo plot, crop screening, and shortcuts for rain, prices and farm records](docs/screenshots/farm-overview.jpg)
-
 See [farm updates, recovery and plan setup](docs/five-features.md) to run migration 0010 and the daily rain worker. The free Farmer Pro cash report stays available independently of the optional trial. Subscription payments remain disabled.
 
 ## Live demo & submission
@@ -31,22 +29,6 @@ The hosted competition demo uses Next.js on Vercel, FastAPI on Render and Supaba
 | **Farm tools** | Review crop calendars, reminders, expenses, storage batches and community crop reports. The offline notebook supports selected saved records. [Farm tools](docs/farm-tools-plan.md) |
 | **Admin console** | Manage account status, seller verification, listings, orders, auctions, reports and marketplace policies. Review the audit trail, aggregate farm activity and model availability. [Admin provisioning](docs/marketplace.md#roles-and-authentication) |
 
-## Screenshots
-
-The following screenshots are from earlier demo builds; the live demo above is the authoritative view of the current interface.
-
-**Sign in** using an email address or a Bangladesh mobile number.
-
-![AgroSphere sign-in page with a shared email or phone number field and an option to explore a demo farm](docs/screenshots/account-sign-in.jpg)
-
-**Farmer Chat** showing a rice-blast scouting reference from the Bangladesh Rice Research Institute.
-
-![Farmer Chat panel with rice scouting guidance and a BRRI source link](docs/screenshots/farmer-chat.png)
-
-**Admin console** showing account counts, marketplace operations and farm activity in an isolated demo.
-
-![Admin overview with a sidebar, account counts, open reports and farm activity](docs/screenshots/admin-console.png)
-
 ## Follow-up with AgroDoctor
 
 1. Open **AgroDoctor AI**, select the crop and upload a photo. Save the screening to a plot to keep a dated record.
@@ -54,10 +36,6 @@ The following screenshots are from earlier demo builds; the live demo above is t
 3. Review **Treatment** for actions to take now and practices for the rest of the crop cycle. Choose **Ask about treatment** to open Farmer Chat with the saved case in context.
 
 The Treatment tab shows registered product examples for supported early and late blight matches in tomato and potato. Each example includes the active ingredient, registration number and source. Check the finding with an agricultural extension officer and verify the exact current label for approved use, dosage, protective equipment, re-entry and the wait before harvest. Uncertain screenings get scouting steps, and harvested produce gets handling guidance. [Treatment guidance](docs/agrodoctor-multicrop.md#treatment-guidance) · [DAE pesticide directory](https://prism.dae.gov.bd/pesticide-list)
-
-The screenshot shows the Treatment tab on a demo potato late blight case.
-
-![AgroDoctor Follow-up Copilot showing a DAE registration reference, field checks, and adviser and Farmer Chat actions](docs/screenshots/agrodoctor-copilot.png)
 
 ## Field Watch satellite monitoring
 
