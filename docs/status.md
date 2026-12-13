@@ -1,3 +1,11 @@
+## Saved-session startup · 13 December 2026
+
+On the deployed site, a fresh browser showed sign-in. With a saved test token, the Bangla page stayed on a blank placeholder for at least 90 seconds. Two simultaneous `/me` requests were pending. The Render liveness and account options endpoints also timed out from the test network. The cause of the backend delay remains unverified.
+
+The web client now checks a saved session once on startup and shows progress in Bangla or English. After 15 seconds it offers a retry and retains the token. An explicit local sign-out cancels validation and clears the device session without waiting for the server. A 401 still clears an expired token. Local checks passed for the production build, TypeScript, 451 API tests, 113 UI tests and 11 targeted browser tests. Lint reported eight existing warnings and no errors.
+
+After merging, confirm Vercel serves the updated branch. Check Render logs and verify that `/api/v1/health/live`, `/api/v1/health/ready` and `/api/v1/auth/options` return successfully. Test both a fresh visit and a saved session on `/bn` and `/en`. The frontend recovery controls cannot restore a stalled API.
+
 ## Proposed cloud persistence patch · December 2026
 
 External PostgreSQL and private Supabase Storage replace disposable hosted data. Local storage remains supported. Live deployment, full API/UI/build/E2E tests, migration of existing files and free hosting capacity are not verified. Field Watch requires a separate running worker. Storage deletion failures after database commits require operator cleanup.

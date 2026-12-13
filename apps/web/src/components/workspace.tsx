@@ -44,7 +44,7 @@ function Empty({children}:{children:React.ReactNode}){return <div className="emp
 function App({locale,page}:{locale:'en'|'bn';page:string}){
  const bn=locale==='bn';const t=(en:string,be:string)=>bn?be:en;const qc=useQueryClient();
  const router=useRouter();
- const {state,user,serviceError,selectedPlotId,setSelectedPlotId,plot,plots,plotsLoading,plotsFailed,refreshSession,signOut,dark,setDarkLocal}=useSession();
+ const {state,user,forgetSession,selectedPlotId,setSelectedPlotId,plot,plots,plotsLoading,plotsFailed,refreshSession,signOut,dark,setDarkLocal}=useSession();
  const session=state==='authenticated';
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
@@ -87,8 +87,25 @@ function App({locale,page}:{locale:'en'|'bn';page:string}){
    : previous?.map(item=>item.id===saved.id?saved:item));
   if(created)openPlot(saved,'dashboard#plot-weather');
  }
- if(state==='checking')return <div className="app-shell" style={{minHeight:'100vh',display:'flex',alignItems:'center',justifyContent:'center'}}><div className="skeleton" style={{width:300,height:60,borderRadius:12}}/></div>;
- if(state==='service_error')return <div className="auth-page"><Logo/><div className="panel" style={{textAlign:'center',padding:'40px',maxWidth:500,color:'#20372c'}}><TriangleAlert size={42} style={{color:'#a24035'}}/><h2 style={{marginTop:20}}>Service unavailable</h2><p>{serviceError}</p><button className="btn primary" onClick={()=>void refreshSession()}><RefreshCw size={16}/> Retry</button></div></div>;
+ if(state==='checking'||state==='service_error'){
+  const checking=state==='checking';
+  return <main className="auth-page" lang={locale}>
+   <Logo/>
+   <section className="panel session-check">
+    {checking ? <RefreshCw className="spin" size={28} aria-hidden/> : <TriangleAlert size={30} aria-hidden/>}
+    <h1 role={checking?'status':'alert'}>{checking
+     ? t('Checking your session…','আপনার সেশন যাচাই করা হচ্ছে…')
+     : t('We couldn’t check your session','আপনার সেশন যাচাই করা যায়নি')}</h1>
+    <p>{checking
+     ? t('The server may take a moment to start.','সার্ভার চালু হতে কিছুটা সময় লাগতে পারে।')
+     : t('Your session is still saved. Check your connection and try again.','আপনার সেশন সংরক্ষিত আছে। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।')}</p>
+    {!checking && <button className="btn primary" onClick={()=>void refreshSession()}>
+     <RefreshCw size={16} aria-hidden/>{t('Try again','আবার চেষ্টা করুন')}
+    </button>}
+    <button className="btn secondary" onClick={forgetSession}>{t('Sign out on this device','এই ডিভাইস থেকে সাইন আউট করুন')}</button>
+   </section>
+  </main>;
+ }
  if(state==='anonymous'&&page==='marketplace/auth')return <AccountAccess locale={locale} marketplace/>;
  if(state==='anonymous'&&active==='marketplace')return <div className={`app-shell ${dark?'dark':''}`}><main style={{width:'100%',maxWidth:1400,margin:'auto',padding:24}}><Marketplace locale={locale} path={page}/></main></div>;
  if(state==='anonymous')return <AccountAccess locale={locale}/>;

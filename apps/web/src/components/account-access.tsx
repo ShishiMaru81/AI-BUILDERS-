@@ -44,7 +44,7 @@ export function AccountAccess({locale, marketplace = false}: {locale: Locale; ma
   const returnFocus = useRef(false);
   const options = useQuery({
     queryKey: ['auth-options'],
-    queryFn: () => request<AccountOptions>('/auth/options'),
+    queryFn: () => request<AccountOptions>('/auth/options', {signal: AbortSignal.timeout(15000)}),
     enabled: !FRONTEND_PREVIEW,
   });
   const showAccountForm = !FRONTEND_PREVIEW && (options.data?.password_login ?? !VERCEL_DEMO);
@@ -203,7 +203,7 @@ export function AccountAccess({locale, marketplace = false}: {locale: Locale; ma
     await run(purpose, async () => {
       if (!signup) {
         finish(await request<Parameters<typeof finish>[0]>('/auth/password', {
-          method: 'POST', body: JSON.stringify({contact, password}),
+          method: 'POST', body: JSON.stringify({contact, password}), signal: AbortSignal.timeout(30000),
         }));
         return;
       }
@@ -252,8 +252,12 @@ export function AccountAccess({locale, marketplace = false}: {locale: Locale; ma
           'অ্যাগ্রোস্ফিয়ার এপিআই সংযুক্ত হলে সাইন ইন, অ্যাকাউন্ট তৈরি ও খামারের টুল ব্যবহার করা যাবে।')}</p>}
         {VERCEL_DEMO && !showAccountForm && <p>{t('Start a private demo workspace with a sample farm. Use sample data. Uploaded photos may reset.',
           'নমুনা খামার নিয়ে একটি ব্যক্তিগত ডেমো শুরু করুন। নমুনা তথ্য ব্যবহার করুন। আপলোড করা ছবি মুছে যেতে পারে।')}</p>}
-        {VERCEL_DEMO && !showAccountForm && options.isError && <p className="error" role="alert">{t('The demo service is temporarily unavailable.', 'ডেমো সেবাটি সাময়িকভাবে পাওয়া যাচ্ছে না।')}</p>}
-        {showAccountForm && signup && !signupReady && <p className="notice" role="status">
+        {options.isError && !options.data && <div className="error" role="alert">
+          {t('Could not reach the account service.', 'অ্যাকাউন্ট সেবার সাথে সংযোগ করা যায়নি।')}{' '}
+          <button type="button" className="btn secondary" disabled={options.isFetching}
+            onClick={() => void options.refetch()}>{t('Try again', 'আবার চেষ্টা করুন')}</button>
+        </div>}
+        {showAccountForm && signup && !signupReady && !options.isError && <p className="notice" role="status">
           {options.isPending ? t('Checking whether signup is available…', 'নতুন অ্যাকাউন্ট খোলা যাবে কি না দেখা হচ্ছে…')
             : t('Signup is unavailable. You can still sign in to an existing account.',
               'এখন নতুন অ্যাকাউন্ট খোলা যাচ্ছে না। আগে থেকে অ্যাকাউন্ট থাকলে প্রবেশ করতে পারেন।')}

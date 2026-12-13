@@ -11,7 +11,7 @@ type SessionContextValue = {
   state: SessionState;
   user: User | null;
   signupPhotoUrl: string | undefined;
-  serviceError: string;
+  forgetSession: () => void;
   selectedPlotId: string;
   setSelectedPlotId: (id: string) => void;
   plot: Plot | undefined;
@@ -57,12 +57,11 @@ export function SessionProvider({
   const [photoSession, setPhotoSession] = useState('');
   const [signupPhoto, setSignupPhoto] = useState<{token: string; url: string; revision: number}>();
   const [photoRevision, setPhotoRevision] = useState(0);
-  const [serviceError, setServiceError] = useState('');
   const [selectedPlotId, setSelectedPlotIdState] = useState('');
   const browserDark = useSyncExternalStore(subscribeBrowserTheme, readBrowserDark, () => null);
   const dark = browserDark ?? (user?.preferences?.theme === 'dark');
   const validatedToken = useRef('');
-  const refreshEpoch = useRef(0);
+  const pendingCheck = useRef<AbortController | null>(null);
 
   const applyPreferences = useCallback((prefs: Preferences) => {
     if (prefs.selected_plot_id) {
@@ -80,7 +79,8 @@ export function SessionProvider({
   }, [dark]);
 
   const clearLocalSession = useCallback(() => {
-    refreshEpoch.current += 1;
+    pendingCheck.current?.abort();
+    pendingCheck.current = null;
     validatedToken.current = '';
     clearSessionToken();
     setUser(null);
@@ -104,30 +104,39 @@ export function SessionProvider({
       return;
     }
     validatedToken.current = current;
-    const epoch = ++refreshEpoch.current;
+    pendingCheck.current?.abort();
+    const check = new AbortController();
+    pendingCheck.current = check;
+    const timeout = window.setTimeout(() => check.abort(), 15000);
     setState('checking');
-    setServiceError('');
     try {
-      const me = await request<User>('/me');
-      if (epoch !== refreshEpoch.current || getSessionToken() !== current) return;
+      const me = await request<User>('/me', {signal: check.signal});
+      if (pendingCheck.current !== check || getSessionToken() !== current) return;
       setUser(me);
       setPhotoSession(me.has_signup_photo && me.role !== 'admin' ? current : '');
       applyPreferences(me.preferences);
       setState('authenticated');
     } catch (error) {
-      if (epoch !== refreshEpoch.current || getSessionToken() !== current) return;
+      if (pendingCheck.current !== check || getSessionToken() !== current) return;
       if (error instanceof ApiError && error.status === 401) {
         clearLocalSession();
         return;
       }
-      setServiceError((error as Error).message || 'Service unavailable');
       setState('service_error');
+    } finally {
+      window.clearTimeout(timeout);
+      if (pendingCheck.current === check) pendingCheck.current = null;
     }
   }, [applyPreferences, clearLocalSession]);
 
   useEffect(() => {
-    // FE-01: validate token via /me whenever local session token presence changes.
-    void refreshSession();
+    // Hydration first supplies the empty server snapshot, then the stored token.
+    // Only validate when the snapshot matches the browser.
+    if (token === readTokenSnapshot()) void refreshSession();
+    return () => {
+      pendingCheck.current?.abort();
+      pendingCheck.current = null;
+    };
   }, [token, refreshSession]);
 
   const activePhotoSession = photoSession === token ? token : '';
@@ -265,7 +274,7 @@ export function SessionProvider({
       state,
       user,
       signupPhotoUrl,
-      serviceError,
+      forgetSession: clearLocalSession,
       selectedPlotId: plot?.id || selectedPlotId,
       setSelectedPlotId,
       plot,
@@ -284,7 +293,7 @@ export function SessionProvider({
       state,
       user,
       signupPhotoUrl,
-      serviceError,
+      clearLocalSession,
       plot,
       selectedPlotId,
       setSelectedPlotId,

@@ -100,6 +100,21 @@ test('the shared sign-in field recognizes a Bangladesh phone number typed in Ban
   await expect(page.locator('.account-form').getByRole('alert')).toContainText('The contact or password is incorrect.');
 });
 
+test('a fresh visit keeps sign-in visible and can retry unavailable account options', async ({page}) => {
+  let available = false;
+  await page.route('**/api/v1/auth/options', route => available
+    ? route.fulfill({json: accountOptions})
+    : route.fulfill({status: 503, json: {message: 'Unavailable'}}));
+  await page.goto('/en');
+  await expect(page.getByLabel('Email or phone number')).toBeVisible();
+  const alert = page.locator('.account-form').getByRole('alert');
+  await expect(alert).toContainText('Could not reach the account service');
+  available = true;
+  await alert.getByRole('button', {name: 'Try again'}).click();
+  await expect(page.getByRole('button', {name: 'Explore a demo farm'})).toBeEnabled();
+  await expect(alert).toHaveCount(0);
+});
+
 test('disabled signup keeps sign-in and the demo available', async ({page}) => {
   await page.route('**/api/v1/auth/options', route => route.fulfill({json: {
     ...accountOptions, signup: false,
