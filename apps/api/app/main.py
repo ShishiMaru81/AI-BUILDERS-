@@ -40,7 +40,7 @@ from .market_auth import router as auth_router, AuthLimiter
 from .otp_auth import router as otp_router, demo_login_enabled, hosted_password_accounts_enabled, open_identity
 from .local_signup_inbox import LocalSignupInbox
 from .rescue import router as rescue_router
-from . import memberships, contact_codes, rain_alerts
+from . import memberships, contact_codes, rain_alerts, weather_alerts
 from .farmer_pro import router as farmer_pro_router
 from .field_watch import RECORD_KINDS as FIELD_WATCH_RECORDS, router as field_watch_router
 from .account_profile import router as account_profile_router
@@ -123,6 +123,16 @@ async def _market_sweep():
         await asyncio.sleep(30)
 
 
+async def _weather_sweep():
+    while True:
+        try:
+            await asyncio.to_thread(weather_alerts.run_once)
+            await asyncio.to_thread(rain_alerts.run_once)
+        except Exception:
+            logging.getLogger(__name__).warning('Weather sweep failed; will retry')
+        await asyncio.sleep(900)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     validate_cloud()
@@ -140,9 +150,14 @@ async def lifespan(app: FastAPI):
     app.state.demo_login_limiter = AuthLimiter(window=3600, ip_limit=30, identity_limit=30)
     app.state.local_signup_inbox = LocalSignupInbox()
     worker = asyncio.create_task(_market_sweep()) if os.getenv('ENABLE_INLINE_MARKET_WORKER') == '1' else None
+    weather_worker = asyncio.create_task(_weather_sweep()) if os.getenv('ENABLE_INLINE_MARKET_WORKER') == '1' else None
     try:
         yield
     finally:
+        if weather_worker is not None:
+            weather_worker.cancel()
+            with suppress(asyncio.CancelledError):
+                await weather_worker
         if worker is not None:
             worker.cancel()
             with suppress(asyncio.CancelledError):
