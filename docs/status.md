@@ -1,3 +1,21 @@
+## District weather and public subscriptions · 14 December 2026
+
+The dashboard uses a consented farm location first. For a registered farmer without a pin, it can request a district estimate from GET /api/v1/weather/plots/{plot_id}/district. The service checks ownership and sends only a public district point to the weather providers. The 64 district points in app/district_points.json use the same IDs and licensed snapshot as the Bangladesh selector. Unsupported districts still require a pin. Provider errors offer retry. The estimate never changes the farm, generates alerts or writes plot readiness history. Demo farms retain their sample label.
+
+Visitors can open /en/plans or /bn/plans from sign-in, and signed-in users can also open the comparison from navigation or Settings. Add ?for=customer to share the buyer comparison. GET /api/v1/subscription/plans exposes only role-specific plan information and the payment preview flag. Trial activation and preference changes still require signed-in confirmation. Current features stay free. Farmer and customer previews show a ৳0 trial, ৳49/month Standard and ৳99/month Premium. The payment logos are illustrative. No merchant verification is claimed.
+
+Verification covered 514 API tests, 115 unit tests and 77 Chromium tests. The production build and type check passed. ESLint reported eight warnings and zero errors. The API suite reported four warnings.
+
+## Combined farmer experience · 13 December 2026
+
+The local working tree builds on the [buyer and chat evidence](competition/decision-evidence.md), [harvest and screening work](competition/harvest-and-screening.md) and free Farmer Pro report at commit `312a3e5`. Existing home, navigation, account styles and sign-up flow remain in place. The directory and detail views now include the area hierarchy and all-farm acreage. The plot popup precedes normal navigation. Settings and History include rain preferences. The sign-in form opens a password recovery dialog.
+
+Farmers reach the plan comparison through Settings → Farmer Pro · Free → Manage subscription. Customers use Marketplace → Account. The free cash summary keeps its own opt-in. Neither the one-time trial nor the paid preference changes that membership or marketplace checkout.
+
+See [implementation, configuration and verification](five-features.md). The new schema is additive. Delivery defaults off, and local outbox tests do not verify live SMS or email. Ward entry is manual. No online payment, remote deployment or production database migration was performed.
+
+The combined build passed 512 API tests, 115 web unit tests and 76 Chromium tests, plus the production build and TypeScript checks. ESLint reported eight warnings and zero errors. The API suite had four warnings. SQLite migration checks passed on a fresh database and an older schema fixture with a saved membership. Previous entries below describe earlier versions.
+
 ## Free Farmer Pro membership · 13 December 2026
 
 The [pilot and evidence plan](competition/business-impact-plan.md) covers participation, cash reporting and the funding hypothesis. This review branch includes one farmer Settings link and a new page at `/en/settings/subscription` and `/bn/settings/subscription`. Existing features remain free. There is no checkout, payment integration, expiry or automatic upgrade.

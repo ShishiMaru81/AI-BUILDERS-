@@ -55,6 +55,8 @@ test('new farmer recovers the farm list, creates a farm and saves a potato plot 
  const created=page.waitForResponse(response=>response.url()===api+'/plots'&&response.request().method()==='POST');
  await page.getByRole('button',{name:'Create crop plot'}).click();
  expect((await created).ok()).toBeTruthy();
+ await page.getByRole('dialog').getByText('Continue').click();
+ await page.getByRole('dialog').getByText('Maybe later').click();
  const saved=await (await request.get(api+'/plots',{headers})).json();
  expect(saved).toEqual(expect.arrayContaining([expect.objectContaining({name:'FF',crop:'potato'})]));
 });

@@ -51,6 +51,9 @@ export function FarmerPro({locale,userId}:{locale:Locale; userId:string}) {
         </div>}
       {update.isError && <p role="alert">{t('Could not confirm the change. Check your membership before trying again.',
         'পরিবর্তন নিশ্চিত করা যায়নি। আবার চেষ্টা করার আগে সদস্যপদ দেখুন।')}</p>}
+      <Link className="text-link" href={'/'+locale+'/settings/subscription/plans'}>
+        {t('Manage subscription','সাবস্ক্রিপশন পরিচালনা')}
+      </Link>
     </section>
     {report && !membership.isError && <section className="panel">
       <h2>{t('All-plot cash summary','সব জমির নগদ হিসাব')}</h2>

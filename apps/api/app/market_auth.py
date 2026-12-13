@@ -120,7 +120,9 @@ def limit_auth(request: Request, email: str):
     request.app.state.market_auth_limiter.check(request.client.host if request.client else 'unknown', email)
 
 
-def issue_session(db: Session, user: User) -> dict:
+def issue_session(db: Session, user: User, contact: str | None = None) -> dict:
+    if contact and user.role in ('farmer', 'customer'):
+        user.last_login_channel = 'email' if '@' in contact else 'sms'
     raw = secrets.token_urlsafe(40)
     db.add(Token(id=hashlib.sha256(raw.encode()).hexdigest(), user_id=user.id,
                  expires=(datetime.now(timezone.utc) + timedelta(days=7)).isoformat()))
@@ -140,7 +142,7 @@ def register(body: Registration, request: Request, db: Session = Depends(get_db)
     try:
         db.add(user)
         db.flush()
-        response = issue_session(db, user)
+        response = issue_session(db, user, body.email)
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -155,7 +157,7 @@ def login(body: Credentials, request: Request, db: Session = Depends(get_db)):
     valid = verify_password(body.password, user.password_hash if user and user.password_hash else _DUMMY_HASH)
     if not valid or not user or not user.password_hash or not user.is_active:
         raise HTTPException(401, 'Invalid email or password', headers={'WWW-Authenticate': 'Bearer'})
-    response = issue_session(db, user)
+    response = issue_session(db, user, body.email)
     db.commit()
     return response
 
