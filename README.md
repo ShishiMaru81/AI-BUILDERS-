@@ -1,54 +1,105 @@
-# ZYNTRIX AgroSphere AI
+# ZYNTRIX | AgroSphere AI
 
-AgroSphere is a bilingual farm workspace for Bangladesh. Farmers can screen crop photos, prepare for heavy rain, compare selling options and manage their farm records in English or Bangla.
+**One connected farming workspace — from field to market.**
 
-See [farm updates, recovery and plan setup](docs/five-features.md) to run migration 0010 and the daily rain worker. The free Farmer Pro cash report stays available independently of the optional trial. Subscription payments remain disabled.
+AgroSphere AI is a bilingual agricultural decision-support platform designed for Bangladesh. It brings crop health screening, weather preparedness, soil and water management, farm records, and market decisions into a single workspace.
 
-## Live demo & submission
+[**Launch live demo**](https://zyntrix-agrosphere.vercel.app) · [English](https://zyntrix-agrosphere.vercel.app/en) · [বাংলা](https://zyntrix-agrosphere.vercel.app/bn) · [API documentation](https://agrosphere-ai-backend.onrender.com/docs)
 
-**[Launch AgroSphere AI](https://zyntrix-agrosphere.vercel.app)** · [English](https://zyntrix-agrosphere.vercel.app/en) · [বাংলা](https://zyntrix-agrosphere.vercel.app/bn)
+## The problem
 
-- [Backend API documentation](https://agrosphere-ai-backend.onrender.com/docs)
-- [Backend readiness](https://agrosphere-ai-backend.onrender.com/api/v1/health/ready)
-- [Submission source branch](https://github.com/Suraiyajannatmim/AgroSphere-AI/tree/farmer-experience-upgrades)
+Farmers often need to combine scattered information about crop symptoms, weather, soil conditions, input requirements and selling prices. That makes it harder to make timely, informed decisions, particularly when access to expert advice or reliable connectivity is limited.
 
-The hosted competition demo uses Next.js on Vercel, FastAPI on Render and Supabase PostgreSQL with private media storage. Free hosting can introduce cold starts; third-party weather and satellite data may be unavailable.
+## Our solution
 
-## What you can do
+AgroSphere connects these workflows around saved farms and plots. Farmers can screen a crop, review weather risks, plan field activities, compare selling options and keep records in English or Bangla. The platform distinguishes forecasts, mapped estimates, user measurements and AI suggestions rather than treating them as interchangeable evidence.
 
-| Feature | What it does |
+## Try the demo
+
+1. Open the [live application](https://zyntrix-agrosphere.vercel.app).
+2. Choose English or Bangla and explore the demo farm or sign in.
+3. Open a saved farm and plot; select a weather location and consent to its use.
+4. Try crop screening, weather and alerts, soil intelligence, irrigation planning or market comparisons.
+5. Review saved actions, reminders and records in the workspace.
+
+The free hosted backend can have a cold start. A live provider may temporarily return no data; the application labels unavailable data rather than inventing measurements.
+
+## Core features
+
+| Module | Capabilities |
 | --- | --- |
-| **AgroDoctor AI** | Screen leaf and produce photos, review visible signs and uncertainty, save a case and compare a second view. [Model setup and limits](docs/agrodoctor-multicrop.md) |
-| **AgroDoctor Follow-up Copilot** | Compare photos, record crop changes, set plot reminders and review treatment references for a supported screening. [Follow-up workflow](#follow-up-with-agrodoctor) |
-| **Plot weather** | See local conditions, recent rainfall and the rain outlook on Home for the selected plot. Open the hourly details for preparedness checks and official flood information. [Set a farm location](docs/area-selection.md) |
-| **Automatic weather alerts** | While the hosted worker is running, checks saved farm locations every 15 minutes for heavy rain, strong wind and high temperature. The in-app notification list refreshes every 30 seconds. Forecast-based advisories, not official emergency warnings; background phone push is not configured. |
-| **Smart Soil Intelligence** | SoilGrids mapped topsoil estimates, Open-Meteo modeled moisture, optional Copernicus relative saturation, soil report transcription and recorded measurements. External data availability varies; these are not laboratory measurements. |
-| **Irrigation and fertilizer planning** | Estimate water requirements from plot area, irrigation method and efficiency; review nutrient ranges using supported crop guidance and confirmed fertility classes. |
-| **KrishiMarket and AgroRescue** | Compare buyer offers after costs, browse fixed-price produce and optional auctions, and save harvest selling scenarios. Checkout records are for demo pickup or cash on delivery. [Marketplace](docs/marketplace.md) · [Harvest planner](docs/agrorescue.md) |
-| **Farmer Chat** | Ask questions in English, Bangla or common Banglish. The chat retrieves 34 bilingual guidance passages, can answer through Groq, and can show relevant published guidance during provider faults. Voice input depends on browser support. [Retrieval and sources](docs/farmer-chat-rag.md) |
-| **Farm tools** | Review crop calendars, reminders, expenses, storage batches and community crop reports. The offline notebook supports selected saved records. [Farm tools](docs/farm-tools-plan.md) |
-| **Admin console** | Manage account status, seller verification, listings, orders, auctions, reports and marketplace policies. Review the audit trail, aggregate farm activity and model availability. [Admin provisioning](docs/marketplace.md#roles-and-authentication) |
+| **AgroDoctor AI** | Photo-based leaf and produce screening, visible signs, uncertainty, saved cases and second-view comparison. |
+| **Follow-up Copilot** | Crop check-ins, photo comparison, inspection reminders and treatment references for supported findings. |
+| **FloodCrop & weather** | Location-specific weather, rainfall outlook, preparedness guidance and official flood-information links. |
+| **Automatic weather alerts** | Heavy rain, strong wind, high temperature and next-day rain advisories for saved farm locations. |
+| **Smart Soil Intelligence** | SoilGrids mapped topsoil estimates, modeled moisture and temperature, optional Copernicus surface saturation, soil report transcription and lab records. |
+| **Irrigation & fertilizer** | Water requirement estimates using plot area and irrigation efficiency; nutrient ranges based on supported crop guidance and confirmed soil fertility classes. |
+| **Field Watch** | Sentinel-2 vegetation monitoring with field boundaries, capture dates and cloud-screened comparisons; requires a running satellite worker. |
+| **KrishiMarket & AgroRescue** | Buyer offer comparisons, market listings, optional auctions, harvest selling scenarios and cost-aware decisions. |
+| **Farmer Chat** | Bilingual AI assistance with retrieved agricultural guidance, source references and browser-dependent voice input. |
+| **Farm records** | Crop calendars, reminders, cash ledger, storage tracking, community reports and a selected-record offline notebook. |
+| **Admin console** | Account and seller management, listings, orders, reports, audit records and model availability. |
 
-## Follow-up with AgroDoctor
+## Weather notification workflow
 
-1. Open **AgroDoctor AI**, select the crop and upload a photo. Save the screening to a plot to keep a dated record.
-2. Open **Follow-up Copilot** in the result or reopen the case from history. Use **Compare photos** to review a second view on compatible vision screenings, **Check-in** to log changes and **Reminder** to schedule the next inspection in Farm tools.
-3. Review **Treatment** for actions to take now and practices for the rest of the crop cycle. Choose **Ask about treatment** to open Farmer Chat with the saved case in context.
+Saved farm location → weather provider → risk rules → persistent in-app notification → notification bell.
 
-The Treatment tab shows registered product examples for supported early and late blight matches in tomato and potato. Each example includes the active ingredient, registration number and source. Check the finding with an agricultural extension officer and verify the exact current label for approved use, dosage, protective equipment, re-entry and the wait before harvest. Uncertain screenings get scouting steps, and harvested produce gets handling guidance. [Treatment guidance](docs/agrodoctor-multicrop.md#treatment-guidance) · [DAE pesticide directory](https://prism.dae.gov.bd/pesticide-list)
+When the hosted worker is running, near-term weather checks run approximately every 15 minutes; the in-app notification list refreshes every 30 seconds. Current advisory thresholds are:
 
-## Field Watch satellite monitoring
+| Alert | Trigger |
+| --- | --- |
+| Heavy rain | At least 30 mm forecast across six hourly intervals |
+| Strong wind | Current/near-current estimate of at least 40 km/h |
+| High temperature | Current/near-current estimate of at least 38°C |
+| Tomorrow's rain | Daily rain forecast meeting the configured threshold |
 
-In a farm, open **Field Watch** from a crop plot. Draw and save its boundary, then select **Enable monitoring**. The worker checks for real Sentinel‑2 captures, publishes a report every seven days, and flags meaningful vegetation drops for a field visit. Capture dates, cloud screening and same-pixel comparisons are visible in the app. [Implementation plan](docs/field-watch-plan.md)
+Alerts are bilingual, deduplicated by farm, hazard and day for near-term hazards, and based on fresh, non-simulated forecast data. Near-term checks can fall back from Open-Meteo to MET Norway. Background phone push is not configured; SMS/email delivery requires a separately configured and verified channel. These advisories are not official emergency warnings.
 
-Docker Compose starts the satellite worker with the same database as the API. For a native installation, install the worker dependencies and run it from `apps/api` with the same `DATABASE_URL` as the API:
+## Architecture
 
-```powershell
-..\..\.venv\Scripts\python.exe -m pip install -r requirements-field-watch.txt
-..\..\.venv\Scripts\python.exe -m app.field_watch_worker
+```mermaid
+flowchart TD
+    U[Farmer or customer] --> W[Next.js bilingual workspace]
+    W --> A[FastAPI REST API]
+    A --> D[(Supabase PostgreSQL)]
+    A --> S[Private media storage]
+    A --> G[Groq AI and guidance retrieval]
+    A --> P[Weather and soil providers]
+    P --> O[Open-Meteo / MET Norway]
+    P --> C[SoilGrids / Copernicus]
+    A --> N[Weather alert worker]
+    N --> D
+    D --> A
+    A --> W
 ```
 
-To check one enabled field on demand, run `python -m app.field_watch_worker --once --plot PLOT_ID`. Add `--days 45` to look back further. The public Earth Search catalog and imagery require no keys. A hosted frontend needs an independently running worker against its backend database. [Element 84 Earth Search](https://github.com/Element84/earth-search)
+| Layer | Technology |
+| --- | --- |
+| Frontend | Next.js, React, TypeScript, TanStack Query |
+| Backend | Python, FastAPI, SQLAlchemy, Alembic |
+| Data and media | Supabase PostgreSQL and private storage |
+| AI | Groq vision/chat, curated agricultural retrieval, optional local PyTorch model bundles |
+| Weather and geospatial | Open-Meteo, MET Norway, SoilGrids, Copernicus, Sentinel-2/Earth Search |
+| Hosting | Vercel (web), Render (API), Supabase (database and media) |
+
+## Deployment
+
+| Service | Link |
+| --- | --- |
+| Live application | [zyntrix-agrosphere.vercel.app](https://zyntrix-agrosphere.vercel.app) |
+| API documentation | [Swagger / OpenAPI](https://agrosphere-ai-backend.onrender.com/docs) |
+| API readiness | [Health check](https://agrosphere-ai-backend.onrender.com/api/v1/health/ready) |
+| Submission source | [farmer-experience-upgrades](https://github.com/Suraiyajannatmim/AgroSphere-AI/tree/farmer-experience-upgrades) |
+
+The hosted competition demo uses the cloud demo tier. Local model installation and independent satellite monitoring are available as separate workflows. No live payment processing is enabled.
+
+## Data quality and responsible AI
+
+- Crop screening is decision support, not a confirmed diagnosis. Expert field validation is still needed.
+- SoilGrids and regional moisture forecasts are estimates, not laboratory measurements; satellite relative saturation is distinct from volumetric water content.
+- FloodCrop communicates rainfall preparedness rather than plot inundation probability.
+- Marketplace demo records and selling assumptions are labeled. No guarantee of sale prices or crop outcomes is implied.
+- User location consent, private media storage and account ownership boundaries are part of the existing design. Never commit credentials or private farm records.
 
 ## Run locally
 
@@ -126,16 +177,6 @@ docker compose ps
 
 Compose starts PostgreSQL, the FastAPI service, Next.js and the marketplace lifecycle worker. The stack keeps PostgreSQL and image data in named volumes. Defaults are web port `3100`, API port `8100` and PostgreSQL port `55432`. Use `WEB_PORT`, `API_PORT` and `DB_PORT` for local overrides. Existing SQLite data requires a separate migration. [Docker website](http://127.0.0.1:3100/en) · [Docker API reference](http://127.0.0.1:8100/docs)
 
-## Hosting
-
-**Current submission:** [Vercel frontend](https://zyntrix-agrosphere.vercel.app) + [Render API](https://agrosphere-ai-backend.onrender.com/docs) + Supabase PostgreSQL/private storage. The configurations below are alternative hosting options, not the current competition deployment.
-
-Never commit live `.env` files, database passwords or provider keys. Use the environment template and your hosting provider's private environment settings.
-
-- **Vercel preview.** Import `apps/web` with the Next.js preset and set `NEXT_PUBLIC_DEPLOYMENT_TIER=frontend_preview` for a website preview while the API is unavailable.
-- **Vercel app with API.** Import `apps/api` as a separate FastAPI project, connect PostgreSQL, set `HOSTING_TIER=vercel_demo` and `DATA_MODE=DEMO`, and allow the frontend's exact origin in `CORS_ORIGINS`. On the web project set `NEXT_PUBLIC_DEPLOYMENT_TIER=vercel_demo` and `NEXT_PUBLIC_API_URL` to the public API address ending in `/api/v1`. The hosted build uses temporary storage for screening uploads and relies on Groq for hosted inference. Enable hosted accounts with `ENABLE_HOSTED_ACCOUNTS=1` and a stable, private `SIGNUP_DATA_KEY` on the API.
-- **Netlify.** The root `netlify.toml` configures the frontend. Use a separate public HTTPS API and database for accounts and farm tools. [Netlify backend setup](docs/netlify-deployment.md)
-
 ## Repository and verification
 
 | Path | Contents |
@@ -160,6 +201,24 @@ npm run test:e2e -- admin-console.spec.ts doctor-copilot.spec.ts doctor-farmer.s
 
 Start both services before Playwright checks. Windows defaults to Microsoft Edge. To use installed Playwright Chromium, set `PLAYWRIGHT_CHANNEL=chromium`. CI can use the included workflow template. [CI template](docs/ci-workflow.yml) · [Architecture](docs/architecture.md) · [Current verification and limits](docs/status.md) · [Read-only MCP tools](docs/agrosphere-mcp.md)
 
-## How to interpret the results
+## Further documentation
 
-AgroDoctor results are screening suggestions. The research evaluations use held-out photos and still need independent, expert-reviewed validation on Bangladesh farms. FloodCrop shows rainfall preparedness rather than plot inundation probability. Marketplace pages label synthetic records, recorded quotes and user-entered selling assumptions. [Evaluation evidence](docs/evidence.md) · [Local model cards](docs/model_card.md) · [Photo credits and licenses](docs/crop-images.md)
+| Topic | Reference |
+| --- | --- |
+| AgroDoctor models and evidence | [Model setup](docs/agrodoctor-multicrop.md) · [Evidence](docs/evidence.md) · [Model card](docs/model_card.md) |
+| Farmer Chat | [Retrieval and sources](docs/farmer-chat-rag.md) |
+| Farm locations and tools | [Area selection](docs/area-selection.md) · [Farm tools](docs/farm-tools-plan.md) |
+| Field Watch | [Satellite monitoring plan](docs/field-watch-plan.md) |
+| Markets and harvest planning | [Marketplace](docs/marketplace.md) · [AgroRescue](docs/agrorescue.md) |
+| Alerts and account recovery | [Farm updates and worker setup](docs/five-features.md) |
+| Credits | [Crop image sources and licenses](docs/crop-images.md) |
+
+## Team and attribution
+
+**Team ZYNTRIX — AgroSphere AI**
+
+This submission branch builds on the [original team repository](https://github.com/ShishiMaru81/AI-BUILDERS-) and retains its development history and attribution.
+
+---
+
+*Designed to help farmers make better-informed decisions from field to market.*
