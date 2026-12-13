@@ -2,9 +2,19 @@
 
 AgroSphere is a bilingual farm workspace for Bangladesh. Farmers can screen crop photos, prepare for heavy rain, compare selling options and manage their farm records in English or Bangla.
 
-![Current AgroSphere dashboard showing a Gazipur demo plot, crop screening, and shortcuts for rain, prices and farm records](docs/screenshots/farm-overview.jpg)
+![Earlier demo screenshot of AgroSphere dashboard showing a Gazipur demo plot, crop screening, and shortcuts for rain, prices and farm records](docs/screenshots/farm-overview.jpg)
 
 See [farm updates, recovery and plan setup](docs/five-features.md) to run migration 0010 and the daily rain worker. The free Farmer Pro cash report stays available independently of the optional trial. Subscription payments remain disabled.
+
+## Live demo & submission
+
+**[Launch AgroSphere AI](https://zyntrix-agrosphere.vercel.app)** · [English](https://zyntrix-agrosphere.vercel.app/en) · [বাংলা](https://zyntrix-agrosphere.vercel.app/bn)
+
+- [Backend API documentation](https://agrosphere-ai-backend.onrender.com/docs)
+- [Backend readiness](https://agrosphere-ai-backend.onrender.com/api/v1/health/ready)
+- [Submission source branch](https://github.com/Suraiyajannatmim/AgroSphere-AI/tree/farmer-experience-upgrades)
+
+The hosted competition demo uses Next.js on Vercel, FastAPI on Render and Supabase PostgreSQL with private media storage. Free hosting can introduce cold starts; third-party weather and satellite data may be unavailable.
 
 ## What you can do
 
@@ -13,12 +23,17 @@ See [farm updates, recovery and plan setup](docs/five-features.md) to run migrat
 | **AgroDoctor AI** | Screen leaf and produce photos, review visible signs and uncertainty, save a case and compare a second view. [Model setup and limits](docs/agrodoctor-multicrop.md) |
 | **AgroDoctor Follow-up Copilot** | Compare photos, record crop changes, set plot reminders and review treatment references for a supported screening. [Follow-up workflow](#follow-up-with-agrodoctor) |
 | **Plot weather** | See local conditions, recent rainfall and the rain outlook on Home for the selected plot. Open the hourly details for preparedness checks and official flood information. [Set a farm location](docs/area-selection.md) |
+| **Automatic weather alerts** | While the hosted worker is running, checks saved farm locations every 15 minutes for heavy rain, strong wind and high temperature. The in-app notification list refreshes every 30 seconds. Forecast-based advisories, not official emergency warnings; background phone push is not configured. |
+| **Smart Soil Intelligence** | SoilGrids mapped topsoil estimates, Open-Meteo modeled moisture, optional Copernicus relative saturation, soil report transcription and recorded measurements. External data availability varies; these are not laboratory measurements. |
+| **Irrigation and fertilizer planning** | Estimate water requirements from plot area, irrigation method and efficiency; review nutrient ranges using supported crop guidance and confirmed fertility classes. |
 | **KrishiMarket and AgroRescue** | Compare buyer offers after costs, browse fixed-price produce and optional auctions, and save harvest selling scenarios. Checkout records are for demo pickup or cash on delivery. [Marketplace](docs/marketplace.md) · [Harvest planner](docs/agrorescue.md) |
 | **Farmer Chat** | Ask questions in English, Bangla or common Banglish. The chat retrieves 34 bilingual guidance passages, can answer through Groq, and can show relevant published guidance during provider faults. Voice input depends on browser support. [Retrieval and sources](docs/farmer-chat-rag.md) |
 | **Farm tools** | Review crop calendars, reminders, expenses, storage batches and community crop reports. The offline notebook supports selected saved records. [Farm tools](docs/farm-tools-plan.md) |
 | **Admin console** | Manage account status, seller verification, listings, orders, auctions, reports and marketplace policies. Review the audit trail, aggregate farm activity and model availability. [Admin provisioning](docs/marketplace.md#roles-and-authentication) |
 
 ## Screenshots
+
+The following screenshots are from earlier demo builds; the live demo above is the authoritative view of the current interface.
 
 **Sign in** using an email address or a Bangladesh mobile number.
 
@@ -62,8 +77,8 @@ To check one enabled field on demand, run `python -m app.field_watch_worker --on
 Use Python 3.12 or 3.13 and Node.js 22 or 24 with npm. Docker builds use Python 3.12 and Node.js 24. The native example below uses PowerShell and SQLite.
 
 ```powershell
-git clone https://github.com/ShishiMaru81/AI-BUILDERS-.git
-cd AI-BUILDERS-
+git clone --branch farmer-experience-upgrades https://github.com/Suraiyajannatmim/AgroSphere-AI.git
+cd AgroSphere-AI
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r apps/api/requirements.txt
@@ -134,6 +149,10 @@ docker compose ps
 Compose starts PostgreSQL, the FastAPI service, Next.js and the marketplace lifecycle worker. The stack keeps PostgreSQL and image data in named volumes. Defaults are web port `3100`, API port `8100` and PostgreSQL port `55432`. Use `WEB_PORT`, `API_PORT` and `DB_PORT` for local overrides. Existing SQLite data requires a separate migration. [Docker website](http://127.0.0.1:3100/en) · [Docker API reference](http://127.0.0.1:8100/docs)
 
 ## Hosting
+
+**Current submission:** [Vercel frontend](https://zyntrix-agrosphere.vercel.app) + [Render API](https://agrosphere-ai-backend.onrender.com/docs) + Supabase PostgreSQL/private storage. The configurations below are alternative hosting options, not the current competition deployment.
+
+Never commit live `.env` files, database passwords or provider keys. Use the environment template and your hosting provider's private environment settings.
 
 - **Vercel preview.** Import `apps/web` with the Next.js preset and set `NEXT_PUBLIC_DEPLOYMENT_TIER=frontend_preview` for a website preview while the API is unavailable.
 - **Vercel app with API.** Import `apps/api` as a separate FastAPI project, connect PostgreSQL, set `HOSTING_TIER=vercel_demo` and `DATA_MODE=DEMO`, and allow the frontend's exact origin in `CORS_ORIGINS`. On the web project set `NEXT_PUBLIC_DEPLOYMENT_TIER=vercel_demo` and `NEXT_PUBLIC_API_URL` to the public API address ending in `/api/v1`. The hosted build uses temporary storage for screening uploads and relies on Groq for hosted inference. Enable hosted accounts with `ENABLE_HOSTED_ACCOUNTS=1` and a stable, private `SIGNUP_DATA_KEY` on the API.
