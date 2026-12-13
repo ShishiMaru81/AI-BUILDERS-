@@ -233,11 +233,11 @@ def farmer_user(user: Who) -> User:
 Farmer = Annotated[User, Depends(farmer_user)]
 
 
-def records(db: DBSession, user: User, kind: str, plot: str | None = None) -> list[Record]:
+def records(db: DBSession, user: User, kind: str, plot: str | None = None, *, limit: int | None = None) -> list[Record]:
     q = select(Record).where(Record.owner_id == user.id, Record.kind == kind)
     if plot:
         q = q.where(Record.plot_id == plot)
-    return list(db.scalars(q.order_by(Record.created_at.desc())))
+    return list(db.scalars(q.order_by(Record.created_at.desc()).limit(limit)))
 
 
 def owned(db: DBSession, user: User, id: str, kind: str | None = None) -> Record:
@@ -340,6 +340,7 @@ def upsert_action(
     matches = [
         r for r in records(db, user, 'action', plot)
         if r.payload.get('topic') == topic and r.payload.get('evidence_fingerprint') == fp
+        and not _superseded_rain(r.payload)
     ]
     if matches:
         a = matches[0]
@@ -368,9 +369,12 @@ def upsert_action(
 
     # Different fingerprint: retire prior open action of same topic, then create
     for existing in records(db, user, 'action', plot):
-        if existing.payload.get('topic') == topic and existing.payload.get('status') == 'open':
+        active = existing.payload.get('status') == 'open' or (
+            topic == 'flood' and existing.payload.get('status') == 'snoozed')
+        if existing.payload.get('topic') == topic and active:
             if existing.payload.get('evidence_fingerprint') != fp:
-                existing.payload = {**existing.payload, 'status': 'done', 'reason': existing.payload.get('reason', '') + ' (superseded)'}
+                existing.payload = {**existing.payload, 'status': 'done', 'superseded': True,
+                                    'reason': existing.payload.get('reason', '') + ' (superseded)'}
                 touch(existing)
 
     a = add(
@@ -1676,11 +1680,18 @@ def forecast_disabled():
 
 # ── Actions / notifications / center ─────────────────────────────────────────
 
+def _superseded_rain(payload):
+    # Older saved tasks used only a suffix. Keep them in the private export.
+    return payload.get('topic') == 'flood' and (payload.get('superseded') or
+        str(payload.get('reason', '')).endswith(' (superseded)'))
+
+
 @app.get('/api/v1/actions')
-def actions_list(user: Who, db: Db, plot_id: str | None = None):
+def actions_list(user: Who, db: Db, plot_id: str | None = None, include_superseded: bool = False):
     if plot_id:
         owned(db, user, plot_id, 'plot')
-    return [view(r) for r in records(db, user, 'action', plot_id)]
+    return [view(r) for r in records(db, user, 'action', plot_id)
+            if include_superseded or not _superseded_rain(r.payload)]
 
 
 @app.patch('/api/v1/actions/{id}')
@@ -1698,6 +1709,8 @@ def update_action(id: str, body: ActionUpdate, user: Who):
     with market_service.transaction() as tx:
         actor = market_service.actor(tx, user)
         r = owned(tx, actor, id, 'action')
+        if _superseded_rain(r.payload):
+            raise HTTPException(409, 'This outlook was replaced. Refresh the current rain outlook.')
         r.payload = {**r.payload, **updates}
         touch(r)
         audit(tx, actor, 'action.acknowledged', id, r.plot_id)
@@ -1708,11 +1721,11 @@ def update_action(id: str, body: ActionUpdate, user: Who):
 def center(id: str, user: Who, db: Db):
     plot = owned(db, user, id, 'plot')
     crop = plot.payload.get('crop', 'tomato')
-    case_items = [view(r) for r in records(db, user, 'case', id)[:1]]
+    case_items = [view(r) for r in records(db, user, 'case', id, limit=1)]
     weather_items = []
-    for w in records(db, user, 'weather', id)[:1]:
+    for w in records(db, user, 'weather', id, limit=1):
         weather_items.append(compute_effective_weather(view(w)))
-    comparison_items = [view(r) for r in records(db, user, 'comparison_scenario', id)[:1]]
+    comparison_items = [view(r) for r in records(db, user, 'comparison_scenario', id, limit=1)]
     market_evidence = [
         _price_view(r)
         for r in records(db, user, 'price')
@@ -1722,8 +1735,9 @@ def center(id: str, user: Who, db: Db):
         plot_id=id,
         plot_name=plot.payload.get('name'),
         crop=crop,
-        case_count=len(records(db, user, 'case', id)),
-        actions=[view(r) for r in records(db, user, 'action', id)],
+        case_count=db.scalar(select(func.count()).select_from(Record).where(
+            Record.owner_id == user.id, Record.kind == 'case', Record.plot_id == id)),
+        actions=actions_list(user, db, id),
         evidence={'case': case_items, 'weather': weather_items, 'comparison': comparison_items},
         market_evidence=market_evidence,
         meta=provenance('MIXED', 'independent module evidence'),
@@ -2065,15 +2079,26 @@ def _chat_snapshot(db, user, plot, case):
         coords = [farm.payload.get(k) for k in ('latitude','longitude')]
         if farm.payload.get('location_consent') is True and all(n is not None for n in coords):
             result['coordinates'] = tuple(coords)
-        result['tasks'] = [farmer_chat.pick(r.payload, ('title','topic','status'))
-                           for r in records(db,user,'action',plot.id) if r.payload.get('status')=='open'][:8]
-        saved = records(db,user,'weather',plot.id)
-        if saved and result.get('coordinates'):
+        tasks = select(Record.payload).where(
+            Record.owner_id == user.id, Record.kind == 'action', Record.plot_id == plot.id,
+            Record.payload['status'].as_string() == 'open').order_by(Record.created_at.desc()).limit(8)
+        result['tasks'] = [{**farmer_chat.pick(task, ('title','topic','status')),
+                            'simulated': bool((task.get('meta') or {}).get('is_simulated'))} for task in db.scalars(tasks)
+                           if not _superseded_rain(task)]
+        saved = records(db,user,'weather',plot.id, limit=1)
+        if saved:
             weather = compute_effective_weather(saved[0].payload)
             meta = weather.get('meta') or {}
-            if meta.get('mode')=='LIVE' and meta.get('source_name')=='Open-Meteo' and not meta.get('is_simulated'):
-                result['saved_weather'] = {**farmer_chat.pick(weather, ('total_mm','horizon_hours','valid_from','horizon_valid_until')),
-                                           'status':'saved forecast · '+str(meta.get('freshness','unknown'))}
+            forecast = farmer_chat.pick(weather, ('total_mm','horizon_hours','valid_from','horizon_valid_until'))
+            start = parse_iso_utc(forecast.get('valid_from'))
+            end = parse_iso_utc(forecast.get('horizon_valid_until'))
+            if (start and end and start < end and not weather.get('last_refresh_failed_at') and len(forecast) == 4
+                    and meta.get('freshness') != 'expired'):
+                if meta.get('mode') == 'DEMO' and meta.get('is_simulated') is True:
+                    result['sample_outlook'] = forecast
+                elif (result.get('coordinates') and meta.get('mode') == 'LIVE' and not meta.get('is_simulated')
+                      and meta.get('source_name') in ('Open-Meteo','MET Norway') and meta.get('freshness') == 'fresh'):
+                    result['saved_weather'] = {**forecast, 'source':meta['source_name'], 'status':'saved forecast · fresh'}
     if case:
         result['case_id'] = case.id
         result['treatment_guidance'] = doctor_treatment.guidance_by_language(case.payload)

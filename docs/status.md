@@ -1,3 +1,19 @@
+## Farmer decisions · 13 December 2026
+
+Prepared against deployment revision `8c27395`. The changes are limited to the API, test files, offline evaluation scripts and documentation. The frontend source, public assets, deployed services and production data remain unchanged. The existing English site accepted a normal sign-in and sign-out. The live check covered access only. All new decision tests used synthetic records on a local build.
+
+See [the initial plan](competition/backend-improvement-plan.md) and [reproduction steps and pilot protocol](competition/decision-evidence.md). The chat, comparison service and AgroRescue share settlement arithmetic. For the two audited prompts the example leaves ৳3,900 with A and ৳3,700 with B. Saved, simulated and unavailable rain evidence are handled separately. Only the most recent eight open tasks can appear in a chat summary. Superseded rain tasks are archived. No schema migration or new setting is required.
+
+### Verification
+
+- The full API run passed 465 tests with four warnings. After extending shared-loss handling and adding seven cases, the focused chat and buyer run passed 80 tests, including overlapping checks. All three offline pilot tests passed.
+- The in-process benchmark passed 48 of 48 requests across 12 distinct synthetic cases on four demo accounts. One local run measured p50 of 51.46 ms and p95 of 79.26 ms. These measurements exclude network transit, hosted cold starts and external inference. They do not establish model accuracy, adoption, revenue or scale.
+- Web unit tests passed 113 of 113. Production build and type checking passed. Lint reported eight pre-existing warnings and zero errors. The new browser file also passed lint independently.
+- The last full Chromium run passed 59 of 68. A preceding run passed 60 of 68. The focused rerun passed all 13 checks for both new bilingual cases, farmer chat, rescue and the two intermittent doctor cases at lines 243 and 280 of doctor.spec.ts. The latest full run timed out at line 243.
+- Eight failures reproduced using the original API at `8c27395` with the same unchanged frontend. Doctor copilot lines 6 and 62 cover a local leaf upload and photo-check text. Doctor farmer line 26 expects a screening plot selector. Doctor lines 61 and 156 cover plot switching and the unavailable model. Journey line 2 waits for the screening button. Flood line 22 expects different unavailable-forecast wording. Irrigation line 5 expects no numeric field. The test environment has no local model weights or cloud credentials. Reconcile these expectations with the current product and repeat with configured screening before declaring a fully passing release.
+
+The deployment owner must merge the change and redeploy the API. Repeat the two prompts and the forecast check against that revision before reporting live results. Keep the separate sign-in startup patch under independent review. This branch does not include that frontend change.
+
 ## Proposed cloud persistence patch · December 2026
 
 External PostgreSQL and private Supabase Storage replace disposable hosted data. Local storage remains supported. Live deployment, full API/UI/build/E2E tests, migration of existing files and free hosting capacity are not verified. Field Watch requires a separate running worker. Storage deletion failures after database commits require operator cleanup.

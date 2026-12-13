@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from .db import Record, User, get_db, now
 from .identity import require_user
-from .services import compute_effective_weather, parse_iso_utc
+from .services import compute_effective_weather, parse_iso_utc, sale_proceeds
 
 
 router = APIRouter(prefix='/api/v1/rescue', tags=['AgroRescue'])
@@ -237,9 +237,8 @@ def _plan(db: Session, user: User, plot: Record, body: RescueInput) -> dict:
             reasons.append('ready_unknown' if body.ready_to_sell is None else 'not_ready')
         # Round proceeds once to payable currency before subtracting cent costs;
         # the displayed gross - costs must equal the displayed net.
-        gross = Decimal(_money(body.harvested_kg * unit_price))
         costs = None if option.transport_bdt is None else option.transport_bdt + option.handling_bdt + option.fees_bdt
-        net = gross - costs if costs is not None else None
+        gross, net = sale_proceeds(body.harvested_kg, unit_price, costs)
         if costs is None:
             reasons.append('transport_unknown')
             pending = True
