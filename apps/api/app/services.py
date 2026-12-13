@@ -507,6 +507,12 @@ def parse_bounded_decimal(
         return d
 
 
+def sale_proceeds(quantity: Decimal, price: Decimal, costs: Decimal | None) -> tuple[Decimal, Decimal | None]:
+    """Settle each offer at BDT cent precision. Missing cost means unknown net."""
+    gross = Decimal(money(quantity * price))
+    return gross, None if costs is None else gross - Decimal(money(costs))
+
+
 def calculate(
     price: Decimal | str | int | float,
     quantity: Decimal | str | int | float,
@@ -560,9 +566,8 @@ def calculate(
             max_decimals=2,
         )
         saleable = qty * (Decimal('1') - loss_dec)
-        gross = saleable * p
         costs = t_bdt + h_bdt + f_bdt
-        net = gross - costs
+        gross, net = sale_proceeds(saleable, p, costs)
         return dict(
             saleable_kg=money(saleable),
             gross_bdt=money(gross),

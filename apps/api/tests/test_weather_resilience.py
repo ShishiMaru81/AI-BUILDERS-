@@ -40,3 +40,19 @@ def test_rate_limit_fallback_cache_and_no_invented_72_hours(monkeypatch):
     assert len(w.forecast(24,90,24)['hourly'])==48
     with pytest.raises(ValueError):w.forecast(24,90,72)
     assert calls==['open','met']
+
+
+def test_independent_locations_overlap_and_duplicate_requests_share_one_fetch(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    calls = []
+    sync = Barrier(2, timeout=4)
+    def fetch(self, lat, lon):
+        calls.append(lat)
+        sync.wait()
+        return {'hourly':[lat] * 48}
+    monkeypatch.setattr(s.OpenMeteoProvider, 'forecast', fetch)
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        results = list(pool.map(lambda lat:w.forecast(lat,90,24)['hourly'][0], [23,24,23,24,23,24]))
+    assert results == [23,24,23,24,23,24]
+    assert sorted(calls) == [23,24] and not w._pending
