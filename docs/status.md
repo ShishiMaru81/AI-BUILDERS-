@@ -1,3 +1,12 @@
+## Free Farmer Pro membership · 13 December 2026
+
+The [pilot and evidence plan](competition/business-impact-plan.md) covers participation, cash reporting and the funding hypothesis. This review branch includes one farmer Settings link and a new page at `/en/settings/subscription` and `/bn/settings/subscription`. Existing features remain free. There is no checkout, payment integration, expiry or automatic upgrade.
+
+- Deploy the API before the web build. Authenticated farmers use GET and PUT on `/api/v1/farmer-pro`. A free membership uses an existing account-owned record, requiring no database migration or new environment variables. Leaving deletes just that membership. The ledger is unchanged.
+- To check the release, open a demo farm, select Settings → Farmer Pro → Join for free, add a ledger item, return to the report and reload. Leave and verify the original entry is still in Farm records. The demo requires demo login to be enabled. Demo sessions expire independently of membership.
+- Local checks passed for 498 API tests (four warnings), 113 web tests, the production build, type checking and 71 Chromium tests. Web lint retained eight existing warnings with no errors. The new component and browser test passed targeted lint. Automated checks used isolated accounts and local crop bundles.
+- Browser coverage includes a 360-pixel Bangla viewport in Asia/Dhaka and an English desktop viewport in America/Los_Angeles. These simulated time zones do not verify international network availability. The report uses BDT and Bangladesh dates everywhere. New personal accounts still need a supported national ID. No paid demand, revenue, production rollout or overseas field trial is claimed.
+
 ## Harvest and screening follow-up · 13 December 2026
 
 See [worked examples, evaluation results and release checks](competition/harvest-and-screening.md). The same review branch includes both rounds of API work. The web changes in this round are browser tests only. No deployment or production data changes were made.

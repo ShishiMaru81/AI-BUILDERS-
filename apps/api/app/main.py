@@ -40,6 +40,7 @@ from .market_auth import router as auth_router, AuthLimiter
 from .otp_auth import router as otp_router, demo_login_enabled, hosted_password_accounts_enabled, open_identity
 from .local_signup_inbox import LocalSignupInbox
 from .rescue import router as rescue_router
+from .farmer_pro import router as farmer_pro_router
 from .field_watch import RECORD_KINDS as FIELD_WATCH_RECORDS, router as field_watch_router
 from .account_profile import router as account_profile_router
 from .farm_tools import (
@@ -2266,6 +2267,7 @@ app.include_router(otp_router)
 from .market import router as market_router
 app.include_router(market_router)
 app.include_router(rescue_router)
+app.include_router(farmer_pro_router)
 app.include_router(farm_tools_router)
 app.include_router(field_watch_router)
 app.include_router(account_profile_router)

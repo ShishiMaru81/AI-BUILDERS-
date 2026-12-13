@@ -10,6 +10,7 @@ import type {Farm,Plot,Action,Case,Model,Meta,Device,NotificationItem,PaginatedC
 import {Marketplace} from './marketplace';
 import {AccountAccess} from './account-access';
 import {ProfileEditor} from './profile-editor';
+import {FarmerPro} from './farmer-pro';
 import {AdminConsole} from './admin-console';
 import {AgroRescue} from './agrorescue';
 import {FarmerChat} from './farmer-chat';
@@ -167,7 +168,10 @@ function App({locale,page}:{locale:'en'|'bn';page:string}){
  {active==='devices'&&<Devices plot={plot} perform={perform}/>}
  {active==='settings'&&(childId==='profile'&&user
   ? <ProfileEditor key={user.id} locale={locale} userId={user.id}/>
+  : childId==='subscription'&&farmer&&user
+  ? <FarmerPro key={user.id} locale={locale} userId={user.id}/>
   : <><Link className="btn secondary" href={link('settings/profile')}>{t('Edit profile','প্রোফাইল বদলান')}</Link>
+    {farmer&&<Link className="btn secondary" href={link('settings/subscription')}>{t('Farmer Pro · Free','ফার্মার প্রো · বিনামূল্যে')}</Link>}
     <SettingsView locale={locale} dark={dark} setDark={setDarkLocal} user={user} perform={perform}/></>)}
     </main>
   </div>
