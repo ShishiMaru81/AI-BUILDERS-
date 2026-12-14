@@ -1,13 +1,16 @@
 """Copernicus CLMS SSM v2, relative saturation, not volumetric moisture."""
 import os
+import logging
 import threading
 import time
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
 import httpx
 from PIL import Image
-from .soil_insights import numeric, safe_call
+from .soil_insights import numeric
 from fastapi import HTTPException
+
+logger=logging.getLogger(__name__)
 
 COLLECTION='byoc-870b5ab7-e33d-4cf8-a30a-bab11d3c8101'
 TOKEN_URL='https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token'
@@ -23,7 +26,13 @@ def token():
     global _token,_expiry
     with _lock:
         if _token and time.monotonic()<_expiry:return _token
-        r=httpx.post(TOKEN_URL,data={'grant_type':'client_credentials','client_id':os.environ['CDSE_CLIENT_ID'],'client_secret':os.environ['CDSE_CLIENT_SECRET']},timeout=8)
+        for attempt in range(2):
+            try:
+                r=httpx.post(TOKEN_URL,data={'grant_type':'client_credentials','client_id':os.environ['CDSE_CLIENT_ID'],'client_secret':os.environ['CDSE_CLIENT_SECRET']},timeout=httpx.Timeout(12,connect=6))
+                break
+            except (httpx.TimeoutException,httpx.ConnectError):
+                if attempt==1:raise
+                time.sleep(0.5)
         r.raise_for_status()
         body=r.json()
         _token=body['access_token']
@@ -33,9 +42,9 @@ def token():
 def sample(lat,lon,start,end):
     d=.004
     request={'input':{'bounds':{'bbox':[lon-d,lat-d,lon+d,lat+d],'properties':{'crs':'http://www.opengis.net/def/crs/OGC/1.3/CRS84'}},
-      'data':[{'type':COLLECTION,'dataFilter':{'timeRange':{'from':start.isoformat(),'to':end.isoformat()},'mosaickingOrder':'mostRecent'},'processing':{'upsampling':'NEAREST','downsampling':'NEAREST'}}]},
+      'data':[{'type':COLLECTION,'dataFilter':{'timeRange':{'from':start.astimezone(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),'to':end.astimezone(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')},'mosaickingOrder':'mostRecent'},'processing':{'upsampling':'NEAREST'}}]},
       'output':{'width':1,'height':1,'responses':[{'identifier':'default','format':{'type':'image/png'}}]},'evalscript':SCRIPT}
-    r=httpx.post(PROCESS,json=request,headers={'Authorization':'Bearer '+token()},timeout=12)
+    r=httpx.post(PROCESS,json=request,headers={'Authorization':'Bearer '+token()},timeout=httpx.Timeout(45,connect=8))
     r.raise_for_status()
     if len(r.content)>64000:raise ValueError('Invalid raster')
     with Image.open(BytesIO(r.content)) as im:
@@ -52,5 +61,27 @@ def outlook(farm,now=None):
         return {'status':'not_configured'}
     end=now or datetime.now(timezone.utc)
     start=end-timedelta(days=7)
-    value=safe_call(sample,lat,lon,start,end)
-    return {'status':'available' if value else 'unavailable','window_start':start.isoformat(),'window_end':end.isoformat(),'resolution_m':1000,**(value or {})}
+    value=None
+    reason='no_valid_reading'
+    try:
+        value=sample(lat,lon,start,end)
+        if value is None:
+            start=end-timedelta(days=30)
+            value=sample(lat,lon,start,end-timedelta(days=7))
+    except httpx.HTTPStatusError as exc:
+        code=exc.response.status_code
+        reason='authentication_failed' if code in (401,403) else 'quota_exceeded' if code==429 else 'provider_error'
+        # Log only the provider's machine-readable error code, never credentials or request data.
+        try:
+            detail=exc.response.json()
+            error=detail.get('error',{})
+            provider_code=error.get('code','unknown') if isinstance(error,dict) else 'unknown'
+            if not isinstance(provider_code,str) or not provider_code.replace('_','').replace('-','').isalnum():
+                provider_code='unknown'
+        except (ValueError,AttributeError):
+            provider_code='unknown'
+        logger.warning('Copernicus request failed: HTTP %s, endpoint=%s, code=%s',code, 'token' if exc.request.url.path.endswith('/token') else 'process',provider_code[:80])
+    except (httpx.RequestError, ValueError, KeyError, OSError) as exc:
+        reason='provider_error'
+        logger.warning('Copernicus request failed: %s, endpoint=%s',type(exc).__name__, 'token' if isinstance(exc,httpx.RequestError) and exc.request.url.path.endswith('/token') else 'process')
+    return {'status':'available' if value else 'unavailable','reason':None if value else reason,'window_start':start.isoformat(),'window_end':end.isoformat(),'resolution_m':1000,**(value or {})}

@@ -1,9 +1,10 @@
 """Rate-aware weather fallback. No interpolated rainfall or fabricated history."""
 from collections import OrderedDict
+from contextlib import contextmanager
 from datetime import timedelta
 from email.utils import parsedate_to_datetime
 from math import isfinite
-from threading import RLock
+from threading import Lock, RLock
 from time import monotonic
 import httpx
 from . import services as s
@@ -14,6 +15,25 @@ _lock=RLock()
 _cache=OrderedDict()
 _open_backoff=0.0
 _met_backoff=0.0
+_pending = {}
+
+
+@contextmanager
+def _location_lock(key):
+    """Coalesce requests for one provider and location without blocking other farms."""
+    with _lock:
+        gate, count = _pending.get(key, (Lock(), 0))
+        _pending[key] = (gate, count + 1)
+    try:
+        with gate:
+            yield
+    finally:
+        with _lock:
+            count = _pending[key][1] - 1
+            if count:
+                _pending[key] = (gate, count)
+            else:
+                del _pending[key]
 
 def valid(value,low,high):
     return type(value) in (int,float) and isfinite(value) and low<=value<=high
@@ -76,12 +96,16 @@ def parse_met(payload,lat,lon,retrieved):
 def met_forecast(lat,lon):
     global _met_backoff
     key=('met',round(lat,4),round(lon,4))
-    with _lock:
-        item=cached(key)
+    with _location_lock(key):
+        with _lock:
+            item=cached(key)
+            blocked = monotonic() < _met_backoff
         if item:return parse_met(item[0],lat,lon,item[1])
-        if monotonic()<_met_backoff:raise ValueError('MET temporarily rate limited')
+        if blocked:raise ValueError('MET temporarily rate limited')
         response=httpx.get(MET_URL,params={'lat':key[1],'lon':key[2]},headers={'User-Agent':USER_AGENT,'Accept':'application/json'},timeout=12)
-        if response.status_code in (429,403):_met_backoff=monotonic()+cooldown(response)
+        if response.status_code in (429,403):
+            with _lock:
+                _met_backoff=max(_met_backoff, monotonic()+cooldown(response))
         response.raise_for_status()
         data=response.json()
         retrieved=s.iso_now()
@@ -90,22 +114,28 @@ def met_forecast(lat,lon):
         try:ttl=max(ttl,(parsedate_to_datetime(response.headers['expires'])-s.current_utc()).total_seconds())
         except (KeyError,ValueError,TypeError,OverflowError):pass
         result=parse_met(data,lat,lon,retrieved)
-        remember(key,(data,retrieved),ttl)
+        with _lock:
+            remember(key,(data,retrieved),ttl)
         return result
 
 def forecast(lat,lon,horizon):
     global _open_backoff
     key=('open',lat,lon,s.current_utc().replace(minute=0,second=0,microsecond=0))
-    with _lock:
-        primary=cached(key)
+    with _location_lock(key):
+        with _lock:
+            primary=cached(key)
+            blocked = monotonic() < _open_backoff
         if primary and len(primary['hourly'])>=horizon:return primary
-        if monotonic()>=_open_backoff:
+        if not blocked and not primary:
             try:
                 primary=s.OpenMeteoProvider().forecast(lat,lon)
-                remember(key,primary,600)
+                with _lock:
+                    remember(key,primary,600)
                 if len(primary['hourly'])>=horizon:return primary
             except httpx.HTTPStatusError as exc:
-                if exc.response.status_code==429:_open_backoff=monotonic()+cooldown(exc.response)
+                if exc.response.status_code==429:
+                    with _lock:
+                        _open_backoff=max(_open_backoff, monotonic()+cooldown(exc.response))
             except (httpx.HTTPError,ValueError,KeyError,TypeError,IndexError,AttributeError):pass
     backup=met_forecast(lat,lon)
     if len(backup['hourly'])<horizon:raise ValueError('Requested forecast window unavailable')

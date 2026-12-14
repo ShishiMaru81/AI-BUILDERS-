@@ -41,11 +41,6 @@ def normalize_national_id(value: SecretStr) -> SecretStr:
     return SecretStr(digits)
 
 
-def demo_login_enabled() -> bool:
-    default = '1' if public_demo_enabled() or not os.getenv('HOSTING_TIER') else '0'
-    return os.getenv('ENABLE_DEMO_LOGIN', default) == '1'
-
-
 class Contact(BaseModel):
     model_config = ConfigDict(extra='forbid')
     contact: str = Field(min_length=3, max_length=254)
@@ -282,7 +277,7 @@ def register_profile(db: Session, contact: str, profile: ProfileInput, cipher: F
         db.add(SignupIdentity(user_id=account.id, gender=profile.gender, contact_verified=contact_verified,
                               encrypted_details=cipher.encrypt(json.dumps(details).encode('utf-8')),
                               encrypted_photo=cipher.encrypt(photo) if photo else b''))
-        session = issue_session(db, account)
+        session = issue_session(db, account, contact)
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -314,7 +309,7 @@ def password_login(body: ContactPassword, request: Request, response: Response, 
     valid = verify_password(body.password.get_secret_value(), account.password_hash if account and account.password_hash else _DUMMY_HASH)
     if not valid or not account or not account.password_hash or not account.is_active:
         raise HTTPException(401, 'Invalid contact or password')
-    result = issue_session(db, account)
+    result = issue_session(db, account, body.contact)
     db.commit()
     return result
 
@@ -325,7 +320,7 @@ def auth_options(request: Request, response: Response):
     password_login = not public_demo_enabled() or hosted_password_accounts_enabled()
     channels = available_channels(request) if password_login else {'email': False, 'sms': False}
     otp = any(channels.values())
-    return {'demo': demo_login_enabled(), 'otp': otp, 'signup': password_login and signup_key_available(),
+    return {'demo': False, 'otp': otp, 'signup': password_login and signup_key_available(),
             'password_login': password_login, 'channels': channels,
             'demo_email_inbox': local_inbox_ready(request),
             'default_channel': 'email' if channels['email'] and (email_provider() != 'twilio' or not channels['sms']) else 'phone'}
@@ -442,6 +437,6 @@ def verify(body: Verify, request: Request, response: Response, db: Session = Dep
     if profile is not None:
         return register_profile(db, body.contact, profile, cipher, photo, contact_verified=True)
     assert account is not None
-    session = issue_session(db, account)
+    session = issue_session(db, account, body.contact)
     db.commit()
     return session

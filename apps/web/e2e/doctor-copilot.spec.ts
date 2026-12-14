@@ -6,7 +6,7 @@ const api = process.env.E2E_API_URL || 'http://127.0.0.1:8000/api/v1';
 test('the copilot keeps a check-in and a plot reminder across reloads on mobile', async ({page, request}) => {
   await page.setViewportSize({width: 390, height: 820});
   await page.emulateMedia({reducedMotion: 'reduce'});
-  const login = await request.post(api + '/auth/demo', {data: {}});
+  const login = await request.post(api + '/test/farm', {data: {}});
   expect(login.ok()).toBeTruthy();
   const session = await login.json();
   const screened = await request.post(api + '/doctor/cases', {
@@ -60,7 +60,7 @@ test('the copilot keeps a check-in and a plot reminder across reloads on mobile'
 });
 
 test('a supported screening shows timed advice, label checks and case-scoped treatment chat', async ({page, request}) => {
-  const session = await (await request.post(api + '/auth/demo', {data: {}})).json();
+  const session = await (await request.post(api + '/test/farm', {data: {}})).json();
   await page.addInitScript(token => localStorage.setItem('agrosphere-token', token), session.token);
   const id = 'saved-treatment-screening';
   const treatment = {
@@ -97,7 +97,8 @@ test('a supported screening shows timed advice, label checks and case-scoped tre
   await expect(copilot.getByRole('link', {name:'View registration for Revus 250 SC'})).toHaveAttribute('href', 'https://example.test/registrations/AP-2534');
   await expect(copilot.getByRole('link', {name:'DAE pesticide directory'})).toHaveAttribute('href', 'https://prism.dae.gov.bd/pesticide-list');
   await expect(page.getByText('test-vision', {exact:true})).toHaveCount(0);
-  await expect(page.getByText('More checks from the photo', {exact:true})).toBeVisible();
+  await expect(page.getByText('Compare with the existing field signs.', {exact:true})).toBeVisible();
+  await expect(page.getByRole('button', {name:'Compare photos', exact:true})).toBeVisible();
   await copilot.getByRole('button', {name:'Ask about treatment'}).click();
   await expect(page.getByRole('dialog', {name:'Farmer chat'}).getByRole('textbox', {name:'Your question'}))
     .toHaveValue(/treatment options.*saved crop screening/);

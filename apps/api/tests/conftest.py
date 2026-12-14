@@ -11,6 +11,9 @@ from pathlib import Path
 # Tests must never inherit a checkout's live SMS credentials or database settings.
 os.environ['PYTHON_DOTENV_DISABLED'] = '1'
 os.environ.pop('GROQ_API_KEY', None)
+for key in list(os.environ):
+    if key.startswith(('TWILIO_', 'SMTP_', 'RAIN_', 'CONTACT_DELIVERY_')):
+        os.environ.pop(key, None)
 
 API_DIR = Path(__file__).resolve().parents[1]
 if str(API_DIR) not in sys.path:
@@ -53,7 +56,6 @@ def configure_isolated_test_env() -> Path:
         )
 
     os.environ['ENABLE_LEGACY_PASSWORD_SIGNUP'] = '1'
-    os.environ['ENABLE_DEMO_LOGIN'] = '1'
     os.environ['DATABASE_URL'] = safe_url
     os.environ['IMAGE_STORAGE_PATH'] = str(run_dir / 'images')
     os.environ['MODEL_DIR'] = str(run_dir / 'no-model-default')
@@ -63,3 +65,9 @@ def configure_isolated_test_env() -> Path:
 
 
 configure_isolated_test_env()
+
+# Only the isolated test process installs the sample farm fixture.
+from app.main import app  # noqa: E402
+from tests.farm_fixture import seed_farm  # noqa: E402
+
+app.add_api_route('/api/v1/test/farm', seed_farm, methods=['POST'], include_in_schema=False)

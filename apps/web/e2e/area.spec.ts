@@ -1,3 +1,4 @@
+import {openTestFarm} from './farm-fixture';
 import {test,expect} from '@playwright/test';
 
 const api=process.env.AGROSPHERE_API_URL||'http://127.0.0.1:8000/api/v1';
@@ -6,7 +7,7 @@ test.use({hasTouch:true});
 
 test('search an area, save it with consent and retain its forecast location after reload',async({page,request})=>{
  await page.goto('/en');
- await page.getByRole('button',{name:'Explore a demo farm'}).click();
+ await openTestFarm(page);
  await expect(page.getByRole('heading',{name:'My farm',exact:true})).toBeVisible({timeout:15000});
  const token=await page.evaluate(()=>localStorage.getItem('agrosphere-token'));
  const headers={Authorization:`Bearer ${token}`};
@@ -50,7 +51,7 @@ test('search an area, save it with consent and retain its forecast location afte
 
 test('manual coordinates remain available when area search is offline on mobile',async({page,request})=>{
  await page.setViewportSize({width:360,height:800});await page.goto('/en');
- await page.getByRole('button',{name:'Explore a demo farm'}).click();
+ await openTestFarm(page);
  await expect(page.getByRole('heading',{name:'My farm',exact:true})).toBeVisible({timeout:15000});
  const token=await page.evaluate(()=>localStorage.getItem('agrosphere-token'));
  try{
@@ -71,7 +72,7 @@ test('manual coordinates remain available when area search is offline on mobile'
 
 test('farm cards open the right plots and plot tools use the chosen plot',async({page,request})=>{
  await page.goto('/en');
- await page.getByRole('button',{name:'Explore a demo farm'}).click();
+ await openTestFarm(page);
  await expect(page.getByRole('heading',{name:'My farm',exact:true})).toBeVisible();
  const token=await page.evaluate(()=>localStorage.getItem('agrosphere-token'));
  const headers={Authorization:`Bearer ${token}`};
@@ -106,6 +107,7 @@ test('farm cards open the right plots and plot tools use the chosen plot',async(
   expect(response.ok()).toBeTruthy();
   const plot=await response.json();
   expect(plot.farm_id).toBe(farm.id);
+  await page.getByRole('dialog').getByText('Done').click();
   await expect(page).toHaveURL(/\/en\/dashboard#plot-weather$/);
   await expect(page.getByRole('combobox',{name:'Select plot'})).toHaveValue(plot.id);
 
@@ -119,6 +121,7 @@ test('farm cards open the right plots and plot tools use the chosen plot',async(
   await row.getByLabel('Plot name').fill('South field');
   await row.getByLabel('Crop stage').selectOption('Harvest');
   await row.getByRole('button',{name:'Save plot details'}).click();
+  await page.getByRole('dialog').getByText('Done').click();
   const savedRow=plots.getByRole('article',{name:'South field'});
   await expect(savedRow).toContainText('Potato · 1.5 acres · Harvest');
   const saved=await (await request.get(api+'/plots/'+plot.id,{headers})).json();
@@ -144,4 +147,28 @@ test('farm cards open the right plots and plot tools use the chosen plot',async(
   await page.goto('/en/farms/unknown-farm');
   await expect(page.getByRole('heading',{name:'Farm not found'})).toBeVisible();
  }finally{await request.delete(api+'/me',{headers})}
+});
+
+
+test('administrative selections move the farm map without saving a preview pin',async({page,request})=>{
+ await page.goto('/en');
+ await openTestFarm(page);
+ await expect(page.getByRole('heading',{name:'My farm',exact:true})).toBeVisible({timeout:15000});
+ const token=await page.evaluate(()=>localStorage.getItem('agrosphere-token'));
+ try{
+  await page.goto('/en/farms');
+  const form=page.locator('form').filter({has:page.getByLabel('Farm name',{exact:true})});
+  const choose=async(level:string,place:string)=>{
+   await form.getByRole('combobox',{name:level,exact:true}).fill(place);
+   await form.getByRole('option',{name:new RegExp('^'+place+' ·')}).click();
+  };
+  await choose('Division','Chattogram');
+  await choose('District','Chattogram');
+  await expect(form.getByTestId('area-map')).toHaveAttribute('data-center-lat','22.335109');
+  await choose('Upazila','Sitakunda');
+  await expect(form.getByTestId('area-map')).toHaveAttribute('data-center-lat','22.543');
+  await expect(form.getByTestId('area-map')).toHaveAttribute('data-center-lon','91.657');
+  await expect(form.getByLabel('Latitude',{exact:true})).toHaveValue('');
+  await expect(form.getByRole('checkbox',{name:/I confirm the pin/})).toBeDisabled();
+ }finally{await request.delete(api+'/me',{headers:{Authorization:'Bearer '+token}})}
 });

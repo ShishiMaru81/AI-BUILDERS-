@@ -1,7 +1,7 @@
 'use client';
 import {createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, useRef} from 'react';
 import {QueryClient, QueryClientProvider, useQuery, useQueryClient} from '@tanstack/react-query';
-import {API, request, ApiError, clearSessionToken, getSessionToken, setSessionToken} from '@/lib/api';
+import {API, request, ApiError, clearSessionToken, getSessionToken} from '@/lib/api';
 import {readBrowserDark, setBrowserDark, subscribeBrowserTheme} from '@/lib/theme';
 import type {Plot, Preferences, User} from '@/lib/types';
 
@@ -20,7 +20,6 @@ type SessionContextValue = {
   plotsFailed: boolean;
   refreshSession: () => Promise<void>;
   signOut: () => Promise<void>;
-  beginDemo: (name: string) => Promise<void>;
   dark: boolean;
   setDarkLocal: (value: boolean) => void;
   applyPreferences: (prefs: Preferences) => void;
@@ -169,7 +168,7 @@ export function SessionProvider({
   const plotsQuery = useQuery({
     queryKey: ['plots'],
     queryFn: () => request<Plot[]>('/plots'),
-    enabled: state === 'authenticated' && user?.role !== 'admin',
+    enabled: state === 'authenticated' && user?.role === 'farmer',
     retry: (count, error) => {
       if (error instanceof ApiError && error.status === 401) return false;
       return count < 1;
@@ -244,19 +243,6 @@ export function SessionProvider({
     }
   }, [clearLocalSession]);
 
-  const beginDemo = useCallback(
-    async (name: string) => {
-      const result = await request<{token: string}>('/auth/demo', {
-        method: 'POST',
-        body: JSON.stringify({name}),
-      });
-      setSessionToken(result.token);
-      window.dispatchEvent(new Event('agrosphere-session'));
-      await refreshSession();
-    },
-    [refreshSession],
-  );
-
   const plots = useMemo(() => plotsQuery.data || [], [plotsQuery.data]);
   const plot = plots.find((p) => p.id === selectedPlotId) || plots[0];
 
@@ -274,7 +260,6 @@ export function SessionProvider({
       plotsFailed: plotsQuery.isError,
       refreshSession,
       signOut,
-      beginDemo,
       dark,
       setDarkLocal: setBrowserDark,
       applyPreferences,
@@ -293,7 +278,6 @@ export function SessionProvider({
       plotsQuery.isError,
       refreshSession,
       signOut,
-      beginDemo,
       dark,
       applyPreferences,
       applyProfile,

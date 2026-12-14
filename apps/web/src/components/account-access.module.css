@@ -97,6 +97,7 @@
 }
 
 .mastActions {
+  flex-wrap: wrap;
   gap: clamp(10px, 2.4vw, 28px);
   font-size: .86rem;
   font-weight: 650;
@@ -450,15 +451,12 @@
   grid-column: 1 / -1;
 }
 
-.screen .formPane :is(.submit, .demo) {
+.screen .formPane .submit {
   min-height: 47px;
   border-radius: 9px;
   font-size: .89rem;
   font-weight: 690;
   transition: background-color .18s ease;
-}
-
-.screen .formPane :is(.submit, .demo:global(.primary)) {
   justify-content: space-between;
   border-color: transparent;
   background: var(--action-background);
@@ -466,25 +464,9 @@
   box-shadow: none;
 }
 
-.screen .formPane :is(.submit, .demo:global(.primary)):hover:not(:disabled) {
+.screen .formPane .submit:hover:not(:disabled) {
   transform: none;
   background: var(--action-hover);
-}
-
-.screen .formPane .demo:global(.secondary) {
-  border-color: var(--control-line);
-  background: var(--surface);
-  color: var(--text);
-}
-
-.screen .formPane .demo:global(.secondary):hover:not(:disabled) {
-  transform: none;
-  background: var(--mint);
-}
-
-.demo {
-  width: 100%;
-  margin-block-start: 18px;
 }
 
 .screen .formPane :global(.notice) {
@@ -510,6 +492,8 @@
 
   .masthead {
     min-height: 60px;
+    flex-wrap: wrap;
+    padding-block: 9px;
     gap: 9px;
   }
 

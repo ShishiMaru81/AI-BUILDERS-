@@ -86,12 +86,12 @@ def test_explicit_supported_leaf_has_local_outage_fallback(monkeypatch, tmp_path
         assert selected == crop
         return expected
     monkeypatch.setattr(DoctorRegistry, 'infer', infer)
-    result = DoctorRegistry(tmp_path).screen_with_vision(Image.new('RGB',(240,240)),crop,'leaf','en')
+    result = DoctorRegistry(tmp_path).screen_with_vision(Image.effect_noise((240,240), 70).convert('RGB'),crop,'leaf','en')
     assert result == {**expected,'fallback_reason':'vision_unavailable'}
 
 
 def test_auto_crop_never_uses_expanded_fallback(monkeypatch, tmp_path, unavailable):
     monkeypatch.setattr(DoctorRegistry,'infer',lambda *_: pytest.fail('Unknown crop cannot use a local model'))
     with pytest.raises(HTTPException) as error:
-        DoctorRegistry(tmp_path).screen_with_vision(Image.new('RGB',(240,240)),'auto','leaf','en')
+        DoctorRegistry(tmp_path).screen_with_vision(Image.effect_noise((240,240), 70).convert('RGB'),'auto','leaf','en')
     assert error.value.status_code == 429
