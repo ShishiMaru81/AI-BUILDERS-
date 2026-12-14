@@ -1,3 +1,4 @@
+import {openTestFarm} from './farm-fixture';
 import {test,expect} from '@playwright/test';
 
 const api=process.env.AGROSPHERE_API_URL||'http://127.0.0.1:8000/api/v1';
@@ -6,7 +7,7 @@ test.use({hasTouch:true});
 
 test('search an area, save it with consent and retain its forecast location after reload',async({page,request})=>{
  await page.goto('/en');
- await page.getByRole('button',{name:'Explore a demo farm'}).click();
+ await openTestFarm(page);
  await expect(page.getByRole('heading',{name:'My farm',exact:true})).toBeVisible({timeout:15000});
  const token=await page.evaluate(()=>localStorage.getItem('agrosphere-token'));
  const headers={Authorization:`Bearer ${token}`};
@@ -50,7 +51,7 @@ test('search an area, save it with consent and retain its forecast location afte
 
 test('manual coordinates remain available when area search is offline on mobile',async({page,request})=>{
  await page.setViewportSize({width:360,height:800});await page.goto('/en');
- await page.getByRole('button',{name:'Explore a demo farm'}).click();
+ await openTestFarm(page);
  await expect(page.getByRole('heading',{name:'My farm',exact:true})).toBeVisible({timeout:15000});
  const token=await page.evaluate(()=>localStorage.getItem('agrosphere-token'));
  try{
@@ -71,7 +72,7 @@ test('manual coordinates remain available when area search is offline on mobile'
 
 test('farm cards open the right plots and plot tools use the chosen plot',async({page,request})=>{
  await page.goto('/en');
- await page.getByRole('button',{name:'Explore a demo farm'}).click();
+ await openTestFarm(page);
  await expect(page.getByRole('heading',{name:'My farm',exact:true})).toBeVisible();
  const token=await page.evaluate(()=>localStorage.getItem('agrosphere-token'));
  const headers={Authorization:`Bearer ${token}`};
@@ -151,7 +152,7 @@ test('farm cards open the right plots and plot tools use the chosen plot',async(
 
 test('administrative selections move the farm map without saving a preview pin',async({page,request})=>{
  await page.goto('/en');
- await page.getByRole('button',{name:'Explore a demo farm'}).click();
+ await openTestFarm(page);
  await expect(page.getByRole('heading',{name:'My farm',exact:true})).toBeVisible({timeout:15000});
  const token=await page.evaluate(()=>localStorage.getItem('agrosphere-token'));
  try{

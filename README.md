@@ -17,7 +17,7 @@ AgroSphere connects these workflows around saved farms and plots. Farmers can sc
 ## Try the demo
 
 1. Open the [live application](https://zyntrix-agrosphere.vercel.app).
-2. Choose English or Bangla and explore the demo farm or sign in.
+2. Choose English or Bangla and sign in or create an account.
 3. Open a saved farm and plot; select a weather location and consent to its use.
 4. Try crop screening, weather and alerts, soil intelligence, irrigation planning or market comparisons.
 5. Review saved actions, reminders and records in the workspace.
@@ -126,7 +126,7 @@ $env:NEXT_PUBLIC_API_URL = 'http://127.0.0.1:8000/api/v1'
 npm run dev
 ```
 
-Open the English or Bangla workspace and select **Explore a demo farm**. The API health endpoint confirms that the server is running. The readiness endpoint also checks the database, media storage and installed model bundles. [English workspace](http://127.0.0.1:3000/en) · [Bangla workspace](http://127.0.0.1:3000/bn) · [API reference](http://127.0.0.1:8000/docs) · [API health](http://127.0.0.1:8000/api/v1/health)
+Open the English or Bangla workspace and sign in with your account. The API health endpoint confirms that the server is running. The readiness endpoint also checks the database, media storage and installed model bundles. [English workspace](http://127.0.0.1:3000/en) · [Bangla workspace](http://127.0.0.1:3000/bn) · [API reference](http://127.0.0.1:8000/docs) · [API health](http://127.0.0.1:8000/api/v1/health)
 
 ### AI on a fresh clone
 
