@@ -1,0 +1,90 @@
+{
+  "farmer": {
+    "trial": {
+      "en": "30-day Free Trial",
+      "bn": "৩০ দিনের ফ্রি ট্রায়াল",
+      "benefits": [
+        [
+          "Explore crop checks",
+          "ফসল পরীক্ষা"
+        ],
+        [
+          "Try rainfall outlooks",
+          "বৃষ্টির পূর্বাভাস"
+        ]
+      ]
+    },
+    "standard": {
+      "en": "Standard",
+      "bn": "স্ট্যান্ডার্ড",
+      "benefits": [
+        [
+          "Plot records and reminders",
+          "জমির খাতা ও অনুস্মারক"
+        ],
+        [
+          "Compare market prices",
+          "বাজারদর তুলনা"
+        ]
+      ]
+    },
+    "premium": {
+      "en": "Premium",
+      "bn": "প্রিমিয়াম",
+      "benefits": [
+        [
+          "Harvest planning with AgroRescue",
+          "অ্যাগ্রোরেসকিউতে ফসল বিক্রির পরিকল্পনা"
+        ],
+        [
+          "Farm guidance and storage tracking",
+          "কৃষি পরামর্শ ও মজুতের হিসাব"
+        ]
+      ]
+    }
+  },
+  "customer": {
+    "trial": {
+      "en": "30-day Free Trial",
+      "bn": "৩০ দিনের ফ্রি ট্রায়াল",
+      "benefits": [
+        [
+          "Browse produce",
+          "কৃষিপণ্য দেখুন"
+        ],
+        [
+          "Save favourites",
+          "পছন্দের তালিকা"
+        ]
+      ]
+    },
+    "standard": {
+      "en": "Standard",
+      "bn": "স্ট্যান্ডার্ড",
+      "benefits": [
+        [
+          "Manage orders",
+          "অর্ডার পরিচালনা"
+        ],
+        [
+          "Follow auction bids",
+          "নিলামের দর দেখুন"
+        ]
+      ]
+    },
+    "premium": {
+      "en": "Premium",
+      "bn": "প্রিমিয়াম",
+      "benefits": [
+        [
+          "Compare seller listings",
+          "বিক্রেতার পণ্য তুলনা"
+        ],
+        [
+          "Track purchases and review sellers",
+          "কেনাকাটার তথ্য ও বিক্রেতার মূল্যায়ন"
+        ]
+      ]
+    }
+  }
+}

@@ -38,6 +38,7 @@ export function Marketplace({locale,path}:{locale:'en'|'bn';path:string}){
     {selling&&seller&&<Link href={`/${locale}/agrorescue`}>{t('Harvest planner','ফসলের পরিকল্পনা')}</Link>}
     {role&&<>
      <Link href={`/${locale}/marketplace/orders`}>{t('Orders','অর্ডার')}</Link>
+     {(buyer||seller)&&<Link href={`/${locale}/settings/subscription`}>{t('Manage subscription','সাবস্ক্রিপশন পরিচালনা')}</Link>}
      <Link href={`/${locale}/marketplace/account`}>{t('Profile','প্রোফাইল')}</Link>
      <Link href={`/${locale}/marketplace/notifications`}>{t('Updates','বিজ্ঞপ্তি')}</Link>
     </>}

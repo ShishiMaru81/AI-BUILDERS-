@@ -1,4 +1,6 @@
 'use client';
+import {AreaInput,type SavedPlot} from './plot-size';
+import {digits,preview as totalPreview} from '@/lib/farm-size';
 import Link from 'next/link';
 import {useEffect,useRef,useState} from 'react';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
@@ -22,8 +24,8 @@ const screeningCropIds = new Set(['tomato', 'potato']);
 
 // The parent keys this component by plot identity. A context change unmounts it,
 // aborts the request and discards all local photo/result state together.
-export function DoctorStudio({plot,plots,plotsLoading,farms,farmStatus,retryFarms,onSelectPlot,cases,casesTotal,casesHasMore,casesFetching,casesError,onLoadMore,locale}: {
- plot?:Plot;plots:Plot[];plotsLoading:boolean;farms:Farm[];farmStatus:'pending'|'error'|'success';retryFarms:()=>void;onSelectPlot:(id:string)=>void;cases:Case[];casesTotal:number;
+export function DoctorStudio({onPlotSaved,plot,plots,plotsLoading,farms,farmStatus,retryFarms,onSelectPlot,cases,casesTotal,casesHasMore,casesFetching,casesError,onLoadMore,locale}: {
+ onPlotSaved:(plot:SavedPlot)=>void;plot?:Plot;plots:Plot[];plotsLoading:boolean;farms:Farm[];farmStatus:'pending'|'error'|'success';retryFarms:()=>void;onSelectPlot:(id:string)=>void;cases:Case[];casesTotal:number;
  casesHasMore:boolean;casesFetching:boolean;casesError?:string;onLoadMore:()=>void;locale:Locale;
 }){
  const {data:capabilities,error:catalogError,isFetching:catalogFetching,refetch}=useDoctorCapabilities();
@@ -118,12 +120,13 @@ export function DoctorStudio({plot,plots,plotsLoading,farms,farmStatus,retryFarm
   }catch(e){setError((e as Error).message)}finally{setCreating(false)}
  }
  async function createPlot(){
-  if(locked.current||creating||!offerMatchingPlot||!plotName.trim()||!selectedFarmId)return;
+  if(locked.current||creating||!offerMatchingPlot||!totalPreview(plots,area)||!plotName.trim()||!selectedFarmId)return;
   setCreating(true);setError('');
   const current=++generation.current;
   try{
-   const created=await request<Plot>('/plots',{method:'POST',body:JSON.stringify({farm_id:selectedFarmId,name:plotName.trim(),crop,area_acres:area,stage:'Vegetative'})});
-   await qc.invalidateQueries({queryKey:['plots']});
+   const created=await request<SavedPlot>('/plots',{method:'POST',body:JSON.stringify({farm_id:selectedFarmId,name:plotName.trim(),crop,area_acres:digits(area.trim()),stage:'Vegetative'})});
+   if(current===generation.current)onPlotSaved(created);
+   await Promise.all([qc.invalidateQueries({queryKey:['plots']}),qc.invalidateQueries({queryKey:['farmer-size']})]);
    if(current===generation.current)onSelectPlot(created.id);
   }catch(e){if(current===generation.current)setError((e as Error).message)}finally{if(current===generation.current)setCreating(false)}
  }
@@ -186,7 +189,7 @@ export function DoctorStudio({plot,plots,plotsLoading,farms,farmStatus,retryFarm
     <label>{t('Farm district','খামারের জেলা')}<input name="district" required maxLength={80}/></label>
     <button className="btn secondary" disabled={creating||pending}>{t('Create farm','খামার তৈরি করুন')}</button>
    </form> :
-   <form onSubmit={e=>{e.preventDefault();void createPlot()}}><label>{t('Farm','খামার')}<select aria-label="New crop plot farm" value={selectedFarmId} onChange={e=>setFarmId(e.target.value)}>{farms.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}</select></label><label>{t('Plot name','জমির নাম')}<input aria-label="New crop plot name" required maxLength={100} value={plotName} onChange={e=>setPlotName(e.target.value)}/></label><label>{t('Area (acres)','ক্ষেত্রফল (একর)')}<input aria-label="New crop plot area" type="number" required min="0.01" max="10000" step="0.01" value={area} onChange={e=>setArea(e.target.value)}/></label><button className="btn secondary" disabled={pending||creating||!farms.length||!plotName.trim()}>{creating?t('Creating…','তৈরি হচ্ছে…'):t('Create crop plot','ফসলের জমি তৈরি করুন')}</button></form>)}</div></div>}
+   <form onSubmit={e=>{e.preventDefault();void createPlot()}}><label>{t('Farm','খামার')}<select aria-label="New crop plot farm" value={selectedFarmId} onChange={e=>setFarmId(e.target.value)}>{farms.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}</select></label><label>{t('Plot name','জমির নাম')}<input aria-label="New crop plot name" required maxLength={100} value={plotName} onChange={e=>setPlotName(e.target.value)}/></label><AreaInput locale={locale} plots={plots} value={area} setValue={setArea} label="New crop plot area"/><button className="btn secondary" disabled={pending||creating||!farms.length||!totalPreview(plots,area)||!plotName.trim()}>{creating?t('Creating…','তৈরি হচ্ছে…'):t('Create crop plot','ফসলের জমি তৈরি করুন')}</button></form>)}</div></div>}
   {!vision&&localLeafAvailable&&<p className="helper">{t('Local leaf results are research screenings. Use a clear photo of one leaf from this plot.','স্থানীয় মডেল গবেষণামূলক। এই জমির একটি পাতার পরিষ্কার ছবি দিন।')}</p>}
  </section><div className="stack">{result?<DoctorResult result={result} locale={locale} originalFile={file} originalPreview={preview} onUpdate={setResult}/>:<section className="panel result-placeholder"><ScanLine size={38}/><h3>{t('Photo result','ছবির ফলাফল')}</h3><p>{t('Your screening, possible conditions, model evidence and next steps will appear here.','পরীক্ষার ফল, সম্ভাব্য অবস্থা ও পরবর্তী করণীয় এখানে দেখুন।')}</p><span className="badge amber">{t('Uncertainty is part of the result','ফলাফলে অনিশ্চয়তা থাকে')}</span></section>}<section className="panel"><h3>{t('Photograph the affected area','আক্রান্ত অংশের ছবি তুলুন')}</h3>{[t('Use natural, even light.','প্রাকৃতিক ও সমান আলো ব্যবহার করুন।'),t('Get close and keep the camera steady.','কাছ থেকে স্থির ক্যামেরায় ছবি নিন।'),t('Include healthy tissue next to the damaged area.','আক্রান্ত অংশের পাশের সুস্থ অংশও ছবিতে রাখুন।'),t('Avoid filters and distracting backgrounds.','ফিল্টার ও জটিল পটভূমি এড়িয়ে চলুন।')].map((tip,i)=><div className="tip" key={tip}><span>{i+1}</span>{tip}</div>)}</section></div></div>
  <section className="panel"><h2>{t('Recent screenings','সাম্প্রতিক পরীক্ষা')} · {casesTotal}</h2>{casesError&&<p className="error" role="alert">{casesError}</p>}{casesFetching&&!cases.length?<p role="status">{t('Loading screenings…','পরীক্ষা লোড হচ্ছে…')}</p>:<CaseList cases={cases} locale={locale}/>}<CasePagination total={casesTotal} shown={cases.length} hasMore={casesHasMore} pending={casesFetching} onLoadMore={onLoadMore}/></section></>;

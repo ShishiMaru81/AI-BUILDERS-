@@ -1,5 +1,7 @@
 # ZYNTRIX AgroSphere AI
 
+See the [farm, alert, password recovery and subscription guide](docs/five-features.md) for the new features and database migration.
+
 AgroSphere is a bilingual farm workspace for Bangladesh. Farmers can screen crop photos, prepare for heavy rain, compare selling options and manage their farm records in English or Bangla.
 
 ![Current AgroSphere dashboard showing a Gazipur demo plot, crop screening, and shortcuts for rain, prices and farm records](docs/screenshots/farm-overview.jpg)

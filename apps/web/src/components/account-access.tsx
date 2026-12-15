@@ -1,11 +1,14 @@
 'use client';
 
+import Image from 'next/image';
+import './account-access.css';
 import Link from 'next/link';
 import {useEffect, useRef, useState, type FormEvent} from 'react';
 import {useQuery} from '@tanstack/react-query';
-import {ArrowRight, Languages, LoaderCircle, ShieldCheck, ShoppingBasket, Sprout, X} from 'lucide-react';
+import {ArrowRight, ChartNoAxesCombined, CloudRain, ScanLine, Languages, LoaderCircle, ShieldCheck, ShoppingBasket, Sprout, X} from 'lucide-react';
 import {ApiError, FRONTEND_PREVIEW, VERCEL_DEMO, request, setSessionToken} from '@/lib/api';
 import {PROFILE_PHOTO_TYPES, readProfilePhoto, validProfilePhoto} from '@/lib/profile-photo';
+import {ContactFlow} from './contact-flow';
 import styles from './account-access.module.css';
 
 type Locale = 'en' | 'bn';
@@ -31,9 +34,28 @@ function bangladeshPhone(value: string) {
     : /^8801[0-9]{9}$/.test(digits) ? '+' + digits : digits;
 }
 
-export function AccountAccess({locale, marketplace = false}: {locale: Locale; marketplace?: boolean}) {
+const farmTools = [
+  {
+    Icon: ScanLine,
+    title: {en: 'Crop health', bn: 'ফসলের স্বাস্থ্য'},
+    description: {en: 'Screen leaf photos for possible crop problems.', bn: 'পাতার ছবি দিয়ে ফসলের সম্ভাব্য সমস্যা শনাক্ত করুন।'},
+  },
+  {
+    Icon: CloudRain,
+    title: {en: 'Rain outlook', bn: 'বৃষ্টির পূর্বাভাস'},
+    description: {en: 'Check local rainfall forecasts and plan fieldwork.', bn: 'স্থানীয় বৃষ্টির পূর্বাভাস দেখে মাঠের কাজের পরিকল্পনা করুন।'},
+  },
+  {
+    Icon: ChartNoAxesCombined,
+    title: {en: 'Market prices', bn: 'বাজারদর'},
+    description: {en: 'Compare prices and connect with growers and buyers.', bn: 'বাজারদর তুলনা করুন এবং কৃষক ও ক্রেতার সঙ্গে যোগাযোগ করুন।'},
+  },
+];
+
+export function AccountAccess({locale, marketplace = false, landing = false}: {locale: Locale; marketplace?: boolean; landing?: boolean}) {
   const t = (en: string, bn: string) => locale === 'bn' ? bn : en;
   const [purpose, setPurpose] = useState<Purpose>('login');
+  const [recover, setRecover] = useState(false);
   const [passwordMatch, setPasswordMatch] = useState<'empty' | 'typing' | 'match' | 'mismatch'>('empty');
   const [fieldsWithWarnings, setFieldsWithWarnings] = useState<Warnings>({});
   const [error, setError] = useState('');
@@ -230,7 +252,18 @@ export function AccountAccess({locale, marketplace = false}: {locale: Locale; ma
         </Link>
     </nav>;
 
-  const formPane = <section className={`account-form ${styles.formPane}`} aria-labelledby={signup ? undefined : 'account-title'}>
+  const demoButton = (VERCEL_DEMO || (options.data?.demo && !marketplace)) && (!signup || !signupReady) &&
+        <button type="button" className={landing && !signup ? "account-button account-demo" : `btn ${showAccountForm ? 'secondary' : 'primary'} ${styles.demo}`} disabled={busy || !options.data?.demo}
+          onClick={() => void run('demo', async () => {
+            const {token} = await request<{token: string}>('/auth/demo', {
+              method: 'POST', body: JSON.stringify({name: t('Demo farmer', 'ডেমো কৃষক')}),
+            });
+            finish({token, user: {role: 'farmer'}});
+          })}>
+          <Sprout size={18} aria-hidden="true"/>{t('Explore a demo farm', 'ডেমো খামার দেখুন')}
+        </button>;
+
+  const formPane = <section id="account" className={`account-form ${styles.formPane}`} aria-labelledby={signup ? undefined : 'account-title'}>
         {showAccountForm && <div className={styles.modes} role="group" aria-label={t('Account options', 'অ্যাকাউন্টের বিকল্প')}>
           {(['login', 'signup'] as const).map(mode => <button key={mode} type="button"
             ref={!signup && mode === 'signup' ? signupButton : undefined}
@@ -352,25 +385,24 @@ export function AccountAccess({locale, marketplace = false}: {locale: Locale; ma
               {busy ? <LoaderCircle size={16} className="account-spinner" aria-hidden="true"/> : <ArrowRight size={16} aria-hidden="true"/>}
             </button>
           </form>}
-        {error && <p className="error" role="alert">{error}</p>}
-        {(VERCEL_DEMO || (options.data?.demo && !marketplace)) && (!signup || !signupReady) &&
-        <button type="button" className={`btn ${showAccountForm ? 'secondary' : 'primary'} ${styles.demo}`} disabled={busy || !options.data?.demo}
-          onClick={() => void run('demo', async () => {
-            const {token} = await request<{token: string}>('/auth/demo', {
-              method: 'POST', body: JSON.stringify({name: t('Demo farmer', 'ডেমো কৃষক')}),
-            });
-            finish({token, user: {role: 'farmer'}});
-          })}>
-          <Sprout size={18} aria-hidden="true"/>{t('Explore a demo farm', 'ডেমো খামার দেখুন')}
+        {!signup && showAccountForm && <button type="button" className="text-link" disabled={busy} onClick={() => setRecover(true)}>
+          {t('Forgot password?', 'পাসওয়ার্ড ভুলে গেছেন?')}
         </button>}
+        {recover && <ContactFlow locale={locale} close={() => setRecover(false)}/>}
+        {error && <p className="error" role="alert">{error}</p>}
+        {(!landing || signup) && demoButton}
         {signup && <div className={styles.signupLinks}>{accountLinks}</div>}
       </section>;
 
-  return <main className={styles.screen} lang={locale}>
+  return <main className={`${styles.screen} ${landing ? 'account-home' : ''}`} lang={locale}>
     <header className={styles.masthead}>
       <Link className={styles.wordmark} href={`/${locale}`}>
         <span><Sprout size={21} aria-hidden="true"/></span>AgroSphere
       </Link>
+      {landing && !signup && <nav className="account-nav" aria-label={t('Explore AgroSphere','অ্যাগ্রোস্ফিয়ার ঘুরে দেখুন')}>
+        <a href="#farm-tools">{t('Farm tools','খামারের টুল')}</a>
+        {!FRONTEND_PREVIEW && <Link href={`/${locale}/marketplace/browse`}>{t('Marketplace','বাজার')}</Link>}
+      </nav>}
       {!signup && accountLinks}
     </header>
     {signup ? <dialog ref={signupDialog} className={styles.signupDialog} aria-labelledby="account-title"
@@ -380,7 +412,41 @@ export function AccountAccess({locale, marketplace = false}: {locale: Locale; ma
         <X size={21} aria-hidden="true"/>
       </button>
       {formPane}
-    </dialog> : <div className={styles.layout}>
+    </dialog> : landing ? <div className="account-landing">
+        <section className="account-frame account-hero" aria-labelledby="farm-heading">
+          <Image className="account-farm-art" src="/agrosphere-rice-fields.webp" alt="" fill
+            sizes="(max-width: 780px) 1260px, (min-width: 1560px) 1480px, 100vw" preload/>
+          <div className="account-hero-copy">
+            <h1 id="farm-heading">
+              <span className="account-headline-line"><span>{t('From farm', 'খামার থেকে')}</span></span>{' '}
+              <span className="account-headline-line"><span>{t('to market', 'বাজারে')}</span></span>
+            </h1>
+            <p>{t('Check crop leaves, plan for rain, and buy or sell produce in one place.',
+              'ফসলের পাতা পরীক্ষা করুন, বৃষ্টির জন্য প্রস্তুতি নিন এবং একই জায়গায় ফসল কিনুন বা বিক্রি করুন।')}</p>
+            <div className="account-hero-actions">
+              {showAccountForm && <button type="button" className="account-button account-start" disabled={busy} onClick={() => changePurpose('signup')}>
+                {t('Get started', 'শুরু করুন')}<ArrowRight size={18} aria-hidden="true"/>
+              </button>}
+              {showAccountForm && <a className="account-button account-demo" href="#account">{t('Sign in', 'প্রবেশ করুন')}</a>}
+              {!showAccountForm && !options.data?.demo && <a className="account-button account-start" href="#farm-tools">
+                {t('Explore farm tools', 'খামারের টুল দেখুন')}<ArrowRight size={18} aria-hidden="true"/>
+              </a>}
+              {demoButton}
+            </div>
+
+          </div>
+        </section>
+
+        <section id="farm-tools" className="account-frame account-tools" aria-label={t('Farm tools', 'খামারের টুল')}>
+          <ul>
+            {farmTools.map(({Icon, title, description}) => <li key={title.en}>
+              <span className="account-tool-icon"><Icon size={23} aria-hidden="true"/></span>
+              <div><h2>{title[locale]}</h2><p>{description[locale]}</p></div>
+            </li>)}
+          </ul>
+        </section>
+        <div className="account-entry account-frame">{formPane}</div>
+    </div> : <div className={styles.layout}>
       <section className={styles.welcome} aria-labelledby="account-welcome-title">
         <div className={`account-farm-art ${styles.fieldscape}`} aria-hidden="true"/>
         <div className={styles.welcomeCopy}>

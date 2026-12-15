@@ -1,3 +1,27 @@
+## Main branch integration · 15 December 2026
+
+The rice-field homepage now opens the existing signup dialog and keeps the shared email or phone sign-in field, optional photo, profile editor and admin access. Open a farm card to edit its location or plots. After a new plot is saved, the size result and first-plot plan offer precede the weather view. Field Watch links and rain delivery status share the notification list.
+
+The isolated merge passed 443 API tests, 93 frontend unit tests, TypeScript and the production build. Lint reported eight warnings and no errors. The browser suite passed 69 of 71 scenarios in the combined run. Both remaining scenarios passed separately after scoping the plot form selector. The AgroDoctor outage scenario timed out once and passed unchanged on retry. Browser checks used local model files, disposable SQLite data and simulated contact delivery.
+
+The merge includes migration 0010. No production database migration, live messaging, worker setup or payment processing was performed during verification.
+
+## Farm tools and account updates · 13 December 2026
+
+Local implementation in the existing app adds Dhaka next-day rain checks with independent delivery status, password recovery and contact verification, searchable Bangladesh areas, acreage classification and optional subscriptions for both roles. The trial and plan preference are persisted. All existing features remain accessible. The payment screen only previews future options.
+
+The [implementation and setup guide](five-features.md) describes migration 0010, local tests, the worker process and provider configuration. Deployment, production data migration, external delivery and paid checkout have not been performed. Administrative coverage stops at unions, with manual ward entry.
+
+Local verification passed 358 API tests, 93 web unit tests and 57 Chromium journeys. Typecheck and the production build passed. Lint had nine warnings and zero errors. The backend emitted one PyTorch deprecation warning.
+
+## AgroSphere landing and signup · 5 December 2026
+
+The public landing page has a panoramic rice-field hero, direct links to account access and the demo farm, and an overview of crop screening, rainfall forecasts and market prices. The illustration was generated with ImageGen. Its prompt is embedded in `apps/web/public/agrosphere-rice-fields.webp`.
+
+Password signup starts with Farmer and Customer radio options, followed by full name, age and gender. The Create account heading and submit label are centered. The web form submits without a photo. The API accepts photo-free password signup and continues to serve previously supplied encrypted photos to their authenticated owners.
+
+The production build, 344 API tests, 91 web unit tests and all six focused Edge tests passed. The landing and signup layouts were verified at 1440 and 1777 pixels on desktop and 390 and 360 pixels on mobile, including Bangla and reduced motion. The wider browser run passed 45 of 52 tests, with failures in the existing AgroDoctor workflows and marketplace photo gallery checks.
+
 ## Sign-in, signup, and profile editing · 5 December 2026
 
 Signup allows users to skip the profile photo. Account owners can edit their name, age, gender, address and national ID and add, replace or remove their photo from My account. Profile images are re-encoded without metadata and stored with the existing encrypted signup data. The profile endpoint never returns the national ID value. Sign-in contact and password remain account credentials, with account role managed separately.

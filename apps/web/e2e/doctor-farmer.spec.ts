@@ -43,9 +43,11 @@ test('reported answers, Bangla referral and follow-up survive an unsuccessful pr
     }
     return route.fulfill({json:first});
   });
+  // Automatic crop detection previews a photo without attaching it to a plot.
+  const removed=await request.delete(api+'/plots/'+session.plot_id,{headers:{Authorization:'Bearer '+session.token}});
+  expect(removed.ok()).toBeTruthy();
   await page.goto('/en/agrodoctor');
-  await expect(page.getByLabel('Screening plot',{exact:true})).toHaveValue(session.plot_id);
-  await page.getByLabel('Screening crop',{exact:true}).selectOption('potato');
+  await expect(page.getByLabel('Screening crop',{exact:true})).toHaveCount(0);
   await page.getByText('Add symptoms or a note (optional)',{exact:true}).click();
   await page.getByRole('radio',{name:'Fruit, vegetable or tuber'}).check();
   await page.getByRole('radio',{name:'In storage'}).check();

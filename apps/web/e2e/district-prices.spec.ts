@@ -83,8 +83,11 @@ test('seller sees separate sample counts and no stale price when the listing uni
 });
 
 test('Bengali seller can save a crop and edit it using the saved listing district on a phone', async ({page, request}) => {
-  const registration = await request.post(api + '/auth/register', {data:{
-    name:'District grower',email:`district-${crypto.randomUUID()}@example.test`,password:'District-test-8274!',role:'farmer',
+  const password='District-test-8274!';
+  const registration = await request.post(api + '/auth/signup', {data:{
+    contact:`district-${crypto.randomUUID()}@example.test`,
+    profile:{name:'District grower',age:30,gender:'skip',national_id:'1234567890',
+      address:'Test farm address',password,confirm_password:password,role:'farmer'},
   }});
   expect(registration.ok(), await registration.text()).toBeTruthy();
   const {token} = await registration.json();

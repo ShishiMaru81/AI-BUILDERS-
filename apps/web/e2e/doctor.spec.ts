@@ -55,6 +55,8 @@ test('new farmer recovers the farm list, creates a farm and saves a potato plot 
  const created=page.waitForResponse(response=>response.url()===api+'/plots'&&response.request().method()==='POST');
  await page.getByRole('button',{name:'Create crop plot'}).click();
  expect((await created).ok()).toBeTruthy();
+ await page.getByRole('dialog').getByText('Continue').click();
+ await page.getByRole('dialog').getByText('Maybe later').click();
  const saved=await (await request.get(api+'/plots',{headers})).json();
  expect(saved).toEqual(expect.arrayContaining([expect.objectContaining({name:'FF',crop:'potato'})]));
 });
@@ -62,11 +64,11 @@ test('switching plots discards the previous upload and ignores its late response
  const session=await (await request.post(api+'/auth/demo',{data:{}})).json();
  await page.addInitScript(token=>localStorage.setItem('agrosphere-token',token),session.token);
  const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
- await page.goto('/en/agrodoctor');
- await expect(page.getByLabel('Screening crop',{exact:true})).toHaveCount(0);
  const headers={Authorization:'Bearer '+session.token};
  const [farm]=await (await request.get(api+'/farms',{headers})).json();
  const potato=await (await request.post(api+'/plots',{headers,data:{farm_id:farm.id,name:'Potato plot',crop:'potato',area_acres:'1'}})).json();
+ await page.goto('/en/agrodoctor');
+ await expect(page.getByLabel('Screening crop',{exact:true})).toHaveCount(0);
  await page.getByText('Switch farm plot',{exact:true}).click();
  await page.getByLabel('Select plot',{exact:true}).selectOption(potato.id);
  await page.locator('input[aria-label="Upload leaf photo"], input[aria-label="Upload crop photo"]').setInputFiles(photo);

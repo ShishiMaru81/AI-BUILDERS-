@@ -106,6 +106,7 @@ test('farm cards open the right plots and plot tools use the chosen plot',async(
   expect(response.ok()).toBeTruthy();
   const plot=await response.json();
   expect(plot.farm_id).toBe(farm.id);
+  await page.getByRole('dialog').getByRole('button',{name:'Done'}).click();
   await expect(page).toHaveURL(/\/en\/dashboard#plot-weather$/);
   await expect(page.getByRole('combobox',{name:'Select plot'})).toHaveValue(plot.id);
 

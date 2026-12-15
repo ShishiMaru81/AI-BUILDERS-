@@ -10,8 +10,8 @@ test('the account headline rises phrase by phrase and stays readable in reduced 
   await page.setViewportSize({width:1280,height:800});
   await page.goto('/en');
   const art=page.locator('.account-farm-art');
-  const coverImage=/\/account-harvest-cover\.webp/;
-  await expect(art).toHaveCSS('background-image',coverImage);
+  const coverImage=/agrosphere-rice-fields\.webp/;
+  await expect(art).toHaveAttribute('src',coverImage);
   await expect(art).toHaveCSS('animation-name','account-farm-arrive');
   const heading=page.getByRole('heading',{name:'From farm to market'});
   const phrases=heading.locator('.account-headline-line > span');
@@ -21,7 +21,7 @@ test('the account headline rises phrase by phrase and stays readable in reduced 
   await expect.poll(() => phrases.last().evaluate(phrase =>
     phrase.getBoundingClientRect().top - phrase.parentElement!.getBoundingClientRect().top,
   )).toBe(0);
-  const asset=await page.request.get('/account-harvest-cover.webp');
+  const asset=await page.request.get('/agrosphere-rice-fields.webp');
   expect(asset.ok()).toBeTruthy();
   expect(asset.headers()['content-type']).toContain('image/webp');
   const modes=page.getByRole('group',{name:'Account options'});
@@ -35,7 +35,7 @@ test('the account headline rises phrase by phrase and stays readable in reduced 
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(modes.getByRole('button',{name:'Sign up',exact:true})).toBeFocused();
-  await expect(art).toHaveCSS('background-image',coverImage);
+  await expect(art).toHaveAttribute('src',coverImage);
   await expect(page.getByRole('textbox',{name:'Full name'})).toHaveCount(0);
 
   await page.setViewportSize({width:375,height:812});
