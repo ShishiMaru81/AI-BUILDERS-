@@ -23,6 +23,8 @@ test('new farmer recovers the farm list, creates a farm and saves a potato plot 
  await expect(farm.locator('option:checked')).toHaveText('My first farm');
  await page.getByLabel('New crop plot name').fill('FF');
  await page.getByRole('button',{name:'Create crop plot'}).click();
+ await page.getByRole('dialog').getByText('Continue').click();
+ await page.getByRole('dialog').getByText('Maybe later').click();
  await expect(page.getByLabel('Screening plot',{exact:true}).locator('option:checked')).toHaveText('FF');
 });
 test('catalog, plot creation, crop identity and stale upload protection',async({page,request})=>{
@@ -36,6 +38,7 @@ test('catalog, plot creation, crop identity and stale upload protection',async({
   await page.getByLabel('Screening crop',{exact:true}).selectOption(crop);
   await page.getByLabel('New crop plot name',{exact:true}).fill(crop+' test plot');
   await page.getByRole('button',{name:'Create crop plot'}).click();
+  await page.getByRole('dialog').getByText('Done').click();
   await expect(page.getByLabel('Screening plot',{exact:true})).toContainText(crop+' test plot');
  }
  await page.getByLabel('Upload leaf photo',{exact:true}).setInputFiles(photo);

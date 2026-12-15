@@ -1,5 +1,7 @@
 # ZYNTRIX AgroSphere AI
 
+See the [farm, alert, password recovery and subscription guide](docs/five-features.md) for the additive database upgrade, location coverage, external delivery setup and scheduled worker. Run `python -m alembic upgrade head` from `apps/api` before starting the API and worker. Payment processing is disabled.
+
 A software-first agricultural workspace: AgroDoctor crop-photo screening, FloodCrop rainfall preparedness, KrishiMarket net selling comparisons, shared farms, actions and future sensor ingestion.
 
 Open **Farm tools** as a farmer for the crop calendar, in-app alerts and reminders, plot cash ledger, storage batches, community map and encrypted offline notebook. **Farmer Chat** accepts voice drafts on supported browsers and retrieves [agricultural guidance with source links](docs/farmer-chat-rag.md). See the [farm tools plan and release scope](docs/farm-tools-plan.md).
@@ -12,7 +14,7 @@ On Vercel, import the repository with `apps/web` as the Root Directory and the N
 
 For the public demo, import `apps/api` as a separate FastAPI project. Set `HOSTING_TIER=vercel_demo`, `DATA_MODE=DEMO`, and `CORS_ORIGINS` to the frontend's exact HTTPS origin. Connect a separate Postgres database to the API project using `DATABASE_URL` or `POSTGRES_URL`. After verifying `/api/v1/health` and `/api/v1/auth/options`, set the frontend's `NEXT_PUBLIC_DEPLOYMENT_TIER=vercel_demo` and `NEXT_PUBLIC_API_URL`, then redeploy the frontend. This mode creates isolated sample farms without identity verification. Uploaded photos use temporary storage. The default cloud build excludes local PyTorch models, so hosted vision and generated chat answers require a privately configured Groq service. Reviewed chat guidance remains available without Groq.
 
-To offer password sign-up and sign-in alongside demo access, set `ENABLE_HOSTED_ACCOUNTS=1` and store a stable Fernet `SIGNUP_DATA_KEY` as a private environment variable on the production API project. Redeploy the API and confirm that `/api/v1/auth/options` reports `signup: true`. Account details and signup photos are encrypted in PostgreSQL. Email and SMS verification codes remain disabled in this hosting mode.
+To offer password sign-up and sign-in alongside demo access, set `ENABLE_HOSTED_ACCOUNTS=1` and store a stable Fernet `SIGNUP_DATA_KEY` as a private environment variable on the production API project. Redeploy the API and confirm that `/api/v1/auth/options` reports `signup: true`. Account details and signup photos are encrypted in PostgreSQL. Sign-in and signup OTPs remain disabled in this hosting mode. Password recovery and rain verification have separate delivery settings in the [setup guide](docs/five-features.md).
 
 ## KrishiMarket marketplace
 
@@ -49,7 +51,7 @@ Weights are downloaded from pinned SafeTensor revisions, verified and exported l
 
 ## Run locally (Windows, without Docker)
 
-Sign up and sign in with a phone number or email and a password. Store a stable Fernet encryption key as `SIGNUP_DATA_KEY` in the private root `.env` for signup details and photos. Generate it once with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` after installing the API dependencies. The API, migrations and worker load private settings from the root `.env`; service environment variables take precedence.
+Sign up and sign in with a phone number or email and a password. The signup form asks for account details without a photo. Store a stable Fernet encryption key as `SIGNUP_DATA_KEY` in the private root `.env` for signup details and existing account photos. Generate it once with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` after installing the API dependencies. The API, migrations and worker load private settings from the root `.env`; service environment variables take precedence.
 
 From this directory, create a Python environment and install dependencies:
 

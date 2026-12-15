@@ -36,7 +36,7 @@ from .market_auth import router as auth_router, AuthLimiter
 from .otp_auth import router as otp_router, demo_login_enabled, hosted_password_accounts_enabled, open_identity
 from .rescue import router as rescue_router
 from .farm_tools import RECORD_KINDS as FARM_TOOL_RECORDS, router as farm_tools_router
-from . import market_models, market_service
+from . import market_models, market_service, memberships, contact_codes, rain_alerts
 from .db import Base, Reading, Record, SignupIdentity, Token, User, engine, ensure_compat_schema, get_db, now
 from . import doctor_vision, farmer_chat
 from . import district_prices
@@ -104,6 +104,7 @@ async def lifespan(app: FastAPI):
     app.state.instance_id = uuid4().hex
     app.state.market_auth_limiter = AuthLimiter()
     app.state.farmer_chat_limiter = AuthLimiter(ip_limit=60, identity_limit=14, by_destination=True)
+    app.state.code_limiter = AuthLimiter(window=600, ip_limit=35, identity_limit=15, by_destination=True)
     app.state.demo_login_limiter = AuthLimiter(window=3600, ip_limit=30, identity_limit=30)
     yield
 
@@ -112,7 +113,7 @@ app = FastAPI(title='ZYNTRIX AgroSphere AI', version=APP_VERSION, lifespan=lifes
 app.add_middleware(
     CORSMiddleware,
     allow_origins=os.getenv('CORS_ORIGINS', 'http://localhost:3000,http://127.0.0.1:3000').split(','),
-    allow_methods=['GET', 'POST', 'PATCH', 'DELETE'],
+    allow_methods=['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
     allow_headers=['Authorization', 'Content-Type', 'X-Device-Key', 'Idempotency-Key'],
     expose_headers=['Retry-After'],
 )
@@ -124,7 +125,8 @@ async def request_headers(request: Request, call_next):
     path = request.url.path.rstrip('/')
     if (public_demo_enabled() and request.method == 'POST' and path.startswith('/api/v1/auth/')
             and path not in {'/api/v1/auth/demo', '/api/v1/auth/logout'}
-            and not (path in {'/api/v1/auth/signup', '/api/v1/auth/password'} and hosted_password_accounts_enabled())):
+            and not ((path in {'/api/v1/auth/signup', '/api/v1/auth/password'}
+                      or path.startswith('/api/v1/auth/recovery/')) and hosted_password_accounts_enabled())):
         response = JSONResponse({'message': 'This account action is unavailable on this deployment.'}, status_code=403)
     else:
         response = await call_next(request)
@@ -186,7 +188,7 @@ Who = Annotated[User, Depends(current_user)]
 
 def farmer_user(user: Who) -> User:
     if user.role != 'farmer':
-        raise HTTPException(403, 'AgroDoctor screening is available to farmer accounts')
+        raise HTTPException(403, 'This feature is available to farmer accounts')
     return user
 
 
@@ -419,6 +421,7 @@ def merge_preferences(current: dict[str, Any] | None, patch: PreferencesPatch) -
 
 def merge_farm(current: dict[str, Any], patch: FarmPatch) -> dict[str, Any]:
     data = {
+        'area': current.get('area'),
         'name': current.get('name'),
         'district': current.get('district'),
         'latitude': current.get('latitude'),
@@ -428,6 +431,11 @@ def merge_farm(current: dict[str, Any], patch: FarmPatch) -> dict[str, Any]:
         'country': current.get('country'),
     }
     data.update(patch.model_dump(exclude_unset=True))
+    if patch.district and patch.district != current.get('district') and 'area' not in patch.model_fields_set:
+        data['area'] = None
+    changed = data['area'] != current.get('area') or data['district'] != current.get('district')
+    if changed and not {'latitude', 'longitude', 'location_consent'} <= patch.model_fields_set:
+        data.update(latitude=None, longitude=None, location_name=None, country=None, location_consent=False)
     return ValidatedFarm.model_validate(data).model_dump()
 
 
@@ -631,6 +639,15 @@ def ready(request: Request, db: Db):
 
 @app.exception_handler(RequestValidationError)
 async def validation_error(request: Request, error: RequestValidationError):
+    # Raw nonfinite numbers cannot be echoed in JSON validation responses.
+    if request.url.path.startswith('/api/v1/plots') and any(
+            item['loc'][-1:] == ('area_acres',) for item in error.errors()):
+        return JSONResponse(status_code=422, content={
+            'message': 'Enter more than 0 and at most 10,000 acres.',
+            'message_bn': 'শূন্যের বেশি এবং সর্বোচ্চ ১০,০০০ একর লিখুন।',
+        })
+    if request.url.path.startswith(('/api/v1/auth/recovery/', '/api/v1/rain/verify')):
+        return JSONResponse(status_code=422, content={'message': 'Invalid input'}, headers={'Cache-Control':'no-store'})
     if request.url.path in {'/api/v1/auth/otp/start', '/api/v1/auth/otp/verify', '/api/v1/auth/password', '/api/v1/auth/signup'}:
         first = error.errors()[0]
         field = first['loc'][-1]
@@ -649,7 +666,7 @@ def me(user: Who, db: Db):
 @app.get('/api/v1/me/signup-photo')
 def signup_photo(user: Who, db: Db):
     identity = db.get(SignupIdentity, user.id)
-    if not identity:
+    if not identity or not identity.encrypted_photo:
         raise HTTPException(404, 'No signup photo is available')
     return Response(open_identity(identity.encrypted_photo), media_type='image/jpeg',
                     headers={'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff'})
@@ -669,12 +686,12 @@ def preferences(body: PreferencesPatch, user: Who, db: Db):
 # ── Farms & plots ────────────────────────────────────────────────────────────
 
 @app.get('/api/v1/farms')
-def farms(user: Who, db: Db):
+def farms(user: Farmer, db: Db):
     return [view(r) for r in records(db, user, 'farm')]
 
 
 @app.post('/api/v1/farms')
-def create_farm(body: FarmCreate, user: Who, db: Db):
+def create_farm(body: FarmCreate, user: Farmer, db: Db):
     r = add(db, user, 'farm', dict(**body.model_dump(), meta=provenance('MIXED', 'farmer_entered')))
     audit(db, user, 'farm.created', r.id)
     db.commit()
@@ -682,13 +699,13 @@ def create_farm(body: FarmCreate, user: Who, db: Db):
 
 
 @app.patch('/api/v1/farms/{id}')
-def edit_farm(id: str, body: FarmPatch, user: Who, db: Db):
+def edit_farm(id: str, body: FarmPatch, user: Farmer, db: Db):
     farm = owned(db, user, id, 'farm')
     try:
         merged_fields = merge_farm(farm.payload, body)
     except Exception as exc:  # pydantic ValidationError
         raise HTTPException(422, str(exc)) from exc
-    location_keys = {'latitude', 'longitude', 'location_consent', 'location_name', 'district', 'country'}
+    location_keys = {'latitude', 'longitude', 'location_consent', 'location_name', 'district', 'country', 'area'}
     supplied = body.model_dump(exclude_unset=True)
     location_touched = bool(location_keys & set(supplied.keys()))
     if location_touched:
@@ -707,12 +724,12 @@ def edit_farm(id: str, body: FarmPatch, user: Who, db: Db):
 
 
 @app.get('/api/v1/farms/{id}')
-def farm(id: str, user: Who, db: Db):
+def farm(id: str, user: Farmer, db: Db):
     return view(owned(db, user, id, 'farm'))
 
 
 @app.delete('/api/v1/farms/{id}')
-def delete_farm(id: str, user: Who, db: Db):
+def delete_farm(id: str, user: Farmer, db: Db):
     with market_service.transaction() as tx:
         actor = market_service.actor(tx, user)
         farm = owned(tx, actor, id, 'farm')
@@ -729,9 +746,10 @@ def delete_farm(id: str, user: Who, db: Db):
         tx.delete(farm)
         if _prefs(actor).get('selected_plot_id') in {plot.id for plot in plots}: actor.preferences={**_prefs(actor),'selected_plot_id':None}
         audit(tx, actor, 'farm.deleted', id)
+        size = memberships.farmer_size(tx, actor)
     for path in files:
         path.unlink(missing_ok=True)
-    return {'ok':True,'deleted_id':id,'deleted_plots':len(plots)}
+    return {'ok':True,'deleted_id':id,'deleted_plots':len(plots),'farmer_size':size}
 
 
 @app.get('/api/v1/locations/search')
@@ -749,13 +767,14 @@ def location_search(
 
 
 @app.patch('/api/v1/farms/{id}/location')
-def update_location(id: str, body: FarmLocationInput, user: Who, db: Db):
+def update_location(id: str, body: FarmLocationInput, user: Farmer, db: Db):
     farm = owned(db, user, id, 'farm')
     apply_farm_location_change(
         db,
         user,
         farm,
-        {**body.model_dump(), 'meta': provenance('MIXED', 'farmer_selected_location')},
+        {**body.model_dump(), 'area': farm.payload.get('area') if body.district == farm.payload.get('district') else None,
+         'meta': provenance('MIXED', 'farmer_selected_location')},
     )
     audit(db, user, 'farm.location_updated', id)
     db.commit()
@@ -763,13 +782,15 @@ def update_location(id: str, body: FarmLocationInput, user: Who, db: Db):
 
 
 @app.get('/api/v1/plots')
-def plots(user: Who, db: Db):
+def plots(user: Farmer, db: Db):
     return [view(r) for r in records(db, user, 'plot')]
 
 
 @app.post('/api/v1/plots')
-def create_plot(body: PlotCreate, user: Who, db: Db):
+def create_plot(body: PlotCreate, user: Farmer, db: Db):
     owned(db, user, body.farm_id, 'farm')
+    first = not records(db, user, 'plot') and not db.scalar(select(Record.id).where(
+        Record.owner_id == user.id, Record.kind == 'audit', Record.payload['event'].as_string() == 'plot.created').limit(1))
     r = add(
         db,
         user,
@@ -779,11 +800,11 @@ def create_plot(body: PlotCreate, user: Who, db: Db):
     )
     audit(db, user, 'plot.created', r.id)
     db.commit()
-    return view(r)
+    return {**view(r), 'farmer_size': memberships.farmer_size(db, user), 'offer_plans': first}
 
 
 @app.get('/api/v1/plots/{id}')
-def plot(id: str, user: Who, db: Db):
+def plot(id: str, user: Farmer, db: Db):
     return view(owned(db, user, id, 'plot'))
 
 
@@ -801,7 +822,7 @@ def _apply_plot_edits(db, user, plot, updates):
 
 
 @app.patch('/api/v1/plots/{id}')
-def edit_plot(id: str, body: PlotPatch, user: Who, db: Db):
+def edit_plot(id: str, body: PlotPatch, user: Farmer, db: Db):
     p = owned(db, user, id, 'plot')
     updates = body.model_dump(exclude_unset=True, mode='json')
     if 'farm_id' in updates:
@@ -810,11 +831,11 @@ def edit_plot(id: str, body: PlotPatch, user: Who, db: Db):
     _apply_plot_edits(db, user, p, updates)
     audit(db, user, 'plot.updated', id)
     db.commit()
-    return view(p)
+    return {**view(p), 'farmer_size': memberships.farmer_size(db, user)}
 
 
 @app.delete('/api/v1/plots/{id}')
-def delete_plot(id: str, user: Who):
+def delete_plot(id: str, user: Farmer):
     with market_service.transaction() as tx:
         actor = market_service.actor(tx, user)
         p = owned(tx, actor, id, 'plot')
@@ -824,9 +845,10 @@ def delete_plot(id: str, user: Who):
             remaining = records(tx, actor, 'plot')
             actor.preferences = {**prefs, 'selected_plot_id': remaining[0].id if remaining else None}
         audit(tx, actor, 'plot.deleted', id)
+        size = memberships.farmer_size(tx, actor)
     for path in files:
         path.unlink(missing_ok=True)
-    return {'ok': True, 'deleted_id': id}
+    return {'ok': True, 'deleted_id': id, 'farmer_size': size}
 
 
 # ── AgroDoctor ───────────────────────────────────────────────────────────────
@@ -1651,12 +1673,13 @@ def notifications(user: Who, db: Db):
 
 
 @app.patch('/api/v1/notifications/{id}')
-def read_notification(id: str, user: Who, db: Db):
-    r = owned(db, user, id, 'notification')
-    r.payload = {**r.payload, 'read': True}
-    touch(r)
-    db.commit()
-    return view(r)
+def read_notification(id: str, user: Who):
+    # Serialize with delivery claims to avoid overwriting the worker's status.
+    with market_service.transaction() as db:
+        r = owned(db, user, id, 'notification')
+        r.payload = {**r.payload, 'read': True}
+        touch(r)
+        return view(r)
 
 
 @app.get('/api/v1/history')
@@ -2121,6 +2144,9 @@ def confirm_chat_note(id: str, body: farmer_chat.SaveNote, user: Farmer):
 
 app.include_router(auth_router)
 app.include_router(otp_router)
+app.include_router(memberships.router)
+app.include_router(contact_codes.router)
+app.include_router(rain_alerts.router)
 
 from .market import router as market_router
 app.include_router(market_router)

@@ -4,32 +4,9 @@
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 .location-picker>label{margin-bottom:6px}.area-search-row{display:flex;align-items:center;gap:8px;margin-bottom:14px}.area-search-row input{margin:0;flex:1;min-width:0}.area-search-row .btn{flex-shrink:0}.area-results{border:1px solid var(--line);border-radius:9px;padding:5px 10px;margin-bottom:15px;max-height:260px;overflow-y:auto}.area-result{display:flex;text-align:left;align-items:center;gap:10px;width:100%;padding:12px 4px;border-bottom:1px solid var(--line);color:var(--primary)}.area-result:last-of-type{border-bottom:0}.area-result strong{font-size:11px;font-weight:550;color:var(--text);overflow-wrap:anywhere}.area-result small{display:block;font-size:9px;color:var(--muted);margin-top:5px}.area-result:hover{background:var(--mint)}.area-coordinates{margin-top:12px}.selected-area{display:flex;align-items:flex-start;gap:10px;padding:13px;background:var(--mint);border:1px solid var(--line);border-radius:8px;margin-top:14px;color:var(--primary)}.selected-area strong{font-size:11px;overflow-wrap:anywhere}.selected-area small{display:block;font-size:9px;color:var(--muted);line-height:1.7;margin-top:5px}.farm-location-editor h3{font-size:14px;margin-bottom:17px}.top-location{max-width:350px;overflow:hidden;text-overflow:ellipsis}.location-picker .map:empty{background:var(--mint)}@media(max-width:500px){.area-search-row{gap:6px}.area-search-row .btn{padding:11px;font-size:10px}.area-coordinates{gap:10px}.location-picker .helper{font-size:9px}.selected-area{padding:11px}.selected-area strong{font-size:10px}}
 
-.account-access{min-height:100dvh;display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,480px);align-items:center;gap:clamp(32px,7vw,100px);max-width:1220px;margin:auto;padding:clamp(24px,5vw,80px)}
-.account-brand{align-self:stretch;display:flex;flex-direction:column;justify-content:center;min-height:300px;border-radius:24px;padding:clamp(30px,6vw,82px);background:linear-gradient(150deg,#0e392a,#19553c);color:#f7fff3}
-.account-brand h1{font-size:clamp(38px,5.6vw,74px);line-height:1.04;max-width:9ch;margin:30px 0 18px}
-.account-brand p{color:#e0efe1;max-width:30ch;font-size:16px}
-.account-mark{display:flex;align-items:center;gap:10px;font-weight:650;letter-spacing:.025em}
-.account-language{align-self:flex-start;text-decoration:underline;margin-top:12px;padding:8px 0}
-.account-form{padding:clamp(22px,4vw,42px);border:1px solid var(--line);border-radius:21px;background:var(--surface);box-shadow:var(--shadow)}
-.account-form h2{font-size:clamp(25px,3vw,34px);margin:20px 0}
-.account-form .notice,.account-form .error{margin:12px 0}
-.account-mode{display:flex;gap:6px;background:var(--mint);border-radius:10px;padding:4px}
-.account-mode button{flex:1;padding:10px 12px;border-radius:7px;font-weight:650}
-.account-mode button[aria-pressed=true]{color:var(--forest);background:var(--surface);box-shadow:var(--shadow)}
-.account-fields{display:grid;gap:12px}
-.account-fields label{font-weight:620;margin:0}
-.account-fields input,.account-fields select{width:100%;min-height:44px;font-size:16px;margin-top:6px}
-.account-fields .text-link{justify-self:start}
-.account-fields p{margin:0}
-.account-alternative{border-top:1px solid var(--line);margin:20px 0 14px;padding-top:14px}
-.account-alternative summary{cursor:pointer;color:var(--muted);padding-bottom:8px}
-@media(max-width:740px){.account-access{grid-template-columns:1fr;align-content:start;gap:18px;padding:16px}.account-brand{min-height:0;padding:24px}.account-brand h1{font-size:36px;max-width:none;margin:20px 0 6px}.account-brand p{margin-bottom:0}.account-form{padding:22px}}
 
 .account-greeting{margin:0 0 14px;font-size:clamp(18px,2vw,25px);font-weight:650;color:var(--text)}
 
-.account-identity{display:grid;gap:12px;min-width:0;margin:0;padding:14px 12px;border:1px solid var(--line);border-radius:10px}
-.account-identity legend{padding:0 6px;font-weight:650}
-.account-fields textarea{width:100%;margin-top:6px;font-size:16px;resize:vertical}
 .farm-tools {display:grid; gap:1rem; min-width:0}
 .farm-tool-tabs {display:flex; flex-wrap:wrap; gap:.45rem; padding:.25rem 0}
 .farm-tool-tabs a {padding:.55rem .78rem; border:1px solid var(--line); border-radius:.65rem}

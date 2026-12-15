@@ -1,4 +1,6 @@
 'use client';
+import {AreaInput,type SavedPlot} from './plot-size';
+import {digits,preview as totalPreview} from '@/lib/farm-size';
 import Link from 'next/link';
 import {useEffect,useRef,useState} from 'react';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
@@ -22,8 +24,8 @@ const screeningCropIds = new Set(['tomato', 'potato']);
 
 // The parent keys this component by plot identity. A context change unmounts it,
 // aborts the request and discards all local photo/result state together.
-export function DoctorStudio({plot,plots,plotsLoading,farms,farmStatus,retryFarms,onSelectPlot,cases,casesTotal,casesHasMore,casesFetching,casesError,onLoadMore,locale}: {
- plot?:Plot;plots:Plot[];plotsLoading:boolean;farms:Farm[];farmStatus:'pending'|'error'|'success';retryFarms:()=>void;onSelectPlot:(id:string)=>void;cases:Case[];casesTotal:number;
+export function DoctorStudio({onPlotSaved,plot,plots,plotsLoading,farms,farmStatus,retryFarms,onSelectPlot,cases,casesTotal,casesHasMore,casesFetching,casesError,onLoadMore,locale}: {
+ onPlotSaved:(plot:SavedPlot)=>void;plot?:Plot;plots:Plot[];plotsLoading:boolean;farms:Farm[];farmStatus:'pending'|'error'|'success';retryFarms:()=>void;onSelectPlot:(id:string)=>void;cases:Case[];casesTotal:number;
  casesHasMore:boolean;casesFetching:boolean;casesError?:string;onLoadMore:()=>void;locale:Locale;
 }){
  const {data:capabilities,error:catalogError,isFetching:catalogFetching,refetch}=useDoctorCapabilities();
@@ -105,12 +107,13 @@ export function DoctorStudio({plot,plots,plotsLoading,farms,farmStatus,retryFarm
   }catch(e){setError((e as Error).message)}finally{setCreating(false)}
  }
  async function createPlot(){
-  if(locked.current||creating||!plotName.trim()||!selectedFarmId)return;
+  if(locked.current||creating||!plotName.trim()||!totalPreview(plots,area)||!selectedFarmId)return;
   setCreating(true);setError('');
   const current=++generation.current;
   try{
-   const created=await request<Plot>('/plots',{method:'POST',body:JSON.stringify({farm_id:selectedFarmId,name:plotName.trim(),crop,area_acres:area,stage:'Vegetative'})});
-   await qc.invalidateQueries({queryKey:['plots']});
+   const created=await request<SavedPlot>('/plots',{method:'POST',body:JSON.stringify({farm_id:selectedFarmId,name:plotName.trim(),crop,area_acres:digits(area.trim()),stage:'Vegetative'})});
+   if(current===generation.current)onPlotSaved(created);
+   await Promise.all([qc.invalidateQueries({queryKey:['plots']}),qc.invalidateQueries({queryKey:['farmer-size']})]);
    if(current===generation.current)onSelectPlot(created.id);
   }catch(e){if(current===generation.current)setError((e as Error).message)}finally{if(current===generation.current)setCreating(false)}
  }
@@ -138,7 +141,7 @@ export function DoctorStudio({plot,plots,plotsLoading,farms,farmStatus,retryFarm
     <label>{t('Farm district','খামারের জেলা')}<input name="district" required maxLength={80}/></label>
     <button className="btn secondary" disabled={creating||pending}>{t('Create farm','খামার তৈরি করুন')}</button>
    </form> :
-   <form onSubmit={e=>{e.preventDefault();void createPlot()}}><label>{t('Farm','খামার')}<select aria-label="New crop plot farm" value={selectedFarmId} onChange={e=>setFarmId(e.target.value)}>{farms.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}</select></label><label>{t('Plot name','জমির নাম')}<input aria-label="New crop plot name" required maxLength={100} value={plotName} onChange={e=>setPlotName(e.target.value)}/></label><label>{t('Area (acres)','ক্ষেত্রফল (একর)')}<input aria-label="New crop plot area" type="number" required min="0.01" max="10000" step="0.01" value={area} onChange={e=>setArea(e.target.value)}/></label><button className="btn secondary" disabled={pending||creating||!farms.length||!plotName.trim()}>{creating?t('Creating…','তৈরি হচ্ছে…'):t('Create crop plot','ফসলের জমি তৈরি করুন')}</button></form>)}</div></div>}
+   <form onSubmit={e=>{e.preventDefault();void createPlot()}}><label>{t('Farm','খামার')}<select aria-label="New crop plot farm" value={selectedFarmId} onChange={e=>setFarmId(e.target.value)}>{farms.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}</select></label><label>{t('Plot name','জমির নাম')}<input aria-label="New crop plot name" required maxLength={100} value={plotName} onChange={e=>setPlotName(e.target.value)}/></label><AreaInput locale={locale} plots={plots} label="New crop plot area" value={area} setValue={setArea}/><button className="btn secondary" disabled={pending||creating||!farms.length||!plotName.trim()||!totalPreview(plots,area)}>{creating?t('Creating…','তৈরি হচ্ছে…'):t('Create crop plot','ফসলের জমি তৈরি করুন')}</button></form>)}</div></div>}
   {catalogError&&<div className="error" role="alert">{t('Could not load crop capabilities.','ফসলের তালিকা লোড হয়নি।')} <button onClick={()=>void refetch()}>{t('Retry','আবার চেষ্টা')}</button></div>}
   {capability&&!capability.available&&<p className="error" role="alert">{t('Model unavailable for this crop.','এই ফসলের মডেল অনুপলব্ধ।')} {t('Install and verify its pinned model bundle before screening.','পরীক্ষার আগে মডেল ইনস্টল ও যাচাই করুন।')}</p>}
   <div className={`dropzone ${preview?'has-image':''}`} aria-busy={pending} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!locked.current)choose(e.dataTransfer.files[0])}}>

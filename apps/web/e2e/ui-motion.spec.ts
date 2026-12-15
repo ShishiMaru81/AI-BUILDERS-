@@ -15,11 +15,11 @@ test('the account headline rises phrase by phrase and stays readable in reduced 
   await expect.poll(() => phrases.last().evaluate(phrase =>
     phrase.getBoundingClientRect().top - phrase.parentElement!.getBoundingClientRect().top,
   )).toBe(0);
-  const asset=await page.request.get('/account-farm-morning.webp');
+  const asset=await page.request.get('/agrosphere-rice-fields.webp');
   expect(asset.ok()).toBeTruthy();
   expect(asset.headers()['content-type']).toContain('image/webp');
   const modes=page.getByRole('group',{name:'Account options'});
-  await modes.getByRole('button',{name:'Sign up',exact:true}).click();
+  await page.getByRole('link',{name:'Get started',exact:true}).click();
   await expect(modes.getByRole('button',{name:'Sign up',exact:true})).toHaveAttribute('aria-pressed','true');
   await expect(page.getByRole('textbox',{name:'Full name'})).toBeVisible();
   await modes.getByRole('button',{name:'Sign in',exact:true}).click();

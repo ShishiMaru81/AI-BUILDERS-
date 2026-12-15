@@ -1,3 +1,19 @@
+## Farm tools and account updates · 13 December 2026
+
+Local implementation in the existing app adds Dhaka next-day rain checks with independent delivery status, password recovery and contact verification, searchable Bangladesh areas, acreage classification and optional subscriptions for both roles. The trial and plan preference are persisted. All existing features remain accessible. The payment screen only previews future options.
+
+The [implementation and setup guide](five-features.md) describes migration 0010, local tests, the worker process and provider configuration. Deployment, production data migration, external delivery and paid checkout have not been performed. Administrative coverage stops at unions, with manual ward entry.
+
+Local verification passed 358 API tests, 93 web unit tests and 57 Chromium journeys. Typecheck and the production build passed. Lint had nine warnings and zero errors. The backend emitted one PyTorch deprecation warning.
+
+## AgroSphere landing and signup · 5 December 2026
+
+The public landing page has a panoramic rice-field hero, direct links to account access and the demo farm, and an overview of crop screening, rainfall forecasts and market prices. The illustration was generated with ImageGen. Its prompt is embedded in `apps/web/public/agrosphere-rice-fields.webp`.
+
+Password signup starts with Farmer and Customer radio options, followed by full name, age and gender. The Create account heading and submit label are centered. The web form submits without a photo. The API accepts photo-free password signup and continues to serve previously supplied encrypted photos to their authenticated owners.
+
+The production build, 344 API tests, 91 web unit tests and all six focused Edge tests passed. The landing and signup layouts were verified at 1440 and 1777 pixels on desktop and 390 and 360 pixels on mobile, including Bangla and reduced motion. The wider browser run passed 45 of 52 tests, with failures in the existing AgroDoctor workflows and marketplace photo gallery checks.
+
 ## Public demo on Vercel · 25 November 2026
 
 The hosted demo configuration requires PostgreSQL and creates private sample farms. Production can enable password registration and sign-in alongside the sample farm flow with a private account encryption key. Email and SMS contacts remain unverified. Account identity details and signup photos are encrypted in PostgreSQL. Other uploaded images use temporary storage on the function runtime. Delivery uses a standalone FastAPI project and the existing Next.js project.

@@ -35,6 +35,7 @@ export type User = {
 };
 
 export type Farm = {
+  area?: import('./bd-area').Area|null;
   id: string;
   name: string;
   district: string;

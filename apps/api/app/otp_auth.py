@@ -7,7 +7,7 @@ import os
 import warnings
 import re
 import secrets
-from typing import Literal
+from typing import Annotated, Literal
 
 import httpx
 from cryptography.fernet import Fernet, InvalidToken
@@ -27,6 +27,7 @@ router = APIRouter(prefix='/api/v1/auth', tags=['authentication'])
 send_limit = AuthLimiter(window=600, ip_limit=12, identity_limit=3, by_destination=True)
 check_limit = AuthLimiter(window=600, ip_limit=40, identity_limit=10, by_destination=True)
 BANGLA_DIGITS = str.maketrans('০১২৩৪৫৬৭৮৯', '0123456789')
+PhotoData = Annotated[SecretStr, Field(min_length=4, max_length=1398104)]
 
 
 def demo_login_enabled() -> bool:
@@ -64,7 +65,7 @@ class ProfileInput(BaseModel):
     present_address: str = Field(min_length=5, max_length=500)
     ward_number: str = Field(pattern=r'^[0-9]{1,4}$')
     gender: Literal['male', 'female']
-    photo_base64: SecretStr = Field(min_length=4, max_length=1398104)
+    photo_base64: PhotoData
     password: SecretStr = Field(min_length=10, max_length=128)
     confirm_password: SecretStr = Field(min_length=10, max_length=128)
 
@@ -88,8 +89,12 @@ class ProfileInput(BaseModel):
         return self
 
 
+class PasswordProfileInput(ProfileInput):
+    photo_base64: PhotoData | None = None
+
+
 class PasswordSignup(Contact):
-    profile: ProfileInput
+    profile: PasswordProfileInput
 
 
 class ContactPassword(Contact):
@@ -208,7 +213,7 @@ def available_channels() -> dict[str, bool]:
     }
 
 
-def register_profile(db: Session, contact: str, profile: ProfileInput, cipher: Fernet, photo: bytes,
+def register_profile(db: Session, contact: str, profile: ProfileInput, cipher: Fernet, photo: bytes | None,
                      *, contact_verified: bool) -> dict:
     try:
         account = User(name=profile.name, age=profile.age, role=profile.role, is_demo=fixture_contact(contact),
@@ -225,8 +230,8 @@ def register_profile(db: Session, contact: str, profile: ProfileInput, cipher: F
         }
         db.add(SignupIdentity(user_id=account.id, gender=profile.gender, contact_verified=contact_verified,
                               encrypted_details=cipher.encrypt(json.dumps(details).encode('utf-8')),
-                              encrypted_photo=cipher.encrypt(photo)))
-        session = issue_session(db, account)
+                              encrypted_photo=cipher.encrypt(photo) if photo is not None else b''))
+        session = issue_session(db, account, contact)
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -240,8 +245,10 @@ def password_signup(body: PasswordSignup, request: Request, response: Response, 
     limit_auth(request, body.contact)
     if lookup(db, body.contact):
         raise HTTPException(409, 'An account already uses this contact')
-    return register_profile(db, body.contact, body.profile, identity_cipher(),
-                            passport_photo(body.profile.photo_base64), contact_verified=False)
+    cipher = identity_cipher()
+    uploaded = body.profile.photo_base64
+    photo = passport_photo(uploaded) if uploaded is not None else None
+    return register_profile(db, body.contact, body.profile, cipher, photo, contact_verified=False)
 
 
 @router.post('/password')
@@ -252,7 +259,7 @@ def password_login(body: ContactPassword, request: Request, response: Response, 
     valid = verify_password(body.password.get_secret_value(), account.password_hash if account and account.password_hash else _DUMMY_HASH)
     if not valid or not account or not account.password_hash or not account.is_active:
         raise HTTPException(401, 'Invalid contact or password')
-    result = issue_session(db, account)
+    result = issue_session(db, account, body.contact)
     db.commit()
     return result
 
@@ -325,6 +332,6 @@ def verify(body: Verify, request: Request, response: Response, db: Session = Dep
     if profile is not None:
         return register_profile(db, body.contact, profile, cipher, photo, contact_verified=True)
     assert account is not None
-    session = issue_session(db, account)
+    session = issue_session(db, account, body.contact)
     db.commit()
     return session

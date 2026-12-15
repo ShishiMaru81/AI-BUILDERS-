@@ -30,6 +30,7 @@ async function openWorkspace(page: Page, locale = 'en', plots = [plot]) {
       '/plots': plots, '/farms': [{id: 'farm', name: 'My farm', district: 'Gazipur'}],
       '/doctor/cases': {items: [], total: 0, has_more: false},
       '/doctor/capabilities': {provider: 'groq', crops: []},
+      '/rain/settings': {farms:1,missing:['My farm'],enabled:true,external:false,verified:false,channel:null,mode:'off'},
       '/doctor/models/current': {available: false, labels: [], limitations: []},
     };
     return route.fulfill({json: values[path] ?? []});

@@ -18,18 +18,18 @@ async function signIn(page: Page, token:string, role:'farmer'|'customer') {
 test('Password registration opens the farmer workspace and marketplace actions match each role',async({page,request})=>{
   const customer=await account(request,'customer');
   const contact = '+8801' + String(Math.floor(Math.random() * 1e9)).padStart(9, '0');
-  const photo='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
   const details={
     national_id:'1234567890',gender:'male',permanent_address:'Test permanent address',
-    present_address:'Test present address',ward_number:'12',photo_base64:photo,
+    present_address:'Test present address',ward_number:'12',
     password:'correct horse battery',confirm_password:'correct horse battery',
   };
   await page.goto('/en');
   await expect(page.getByRole('heading',{name:'Sign in to AgroSphere'})).toBeVisible();
   await page.getByRole('button',{name:'Sign up',exact:true}).click();
+  await page.getByRole('radio',{name:'Farmer',exact:true}).check();
   await page.getByLabel('Full name').fill('Market farmer');
   await page.getByLabel('Age in years').fill('28');
-  await page.getByLabel('Account type').selectOption('farmer');
+  await page.getByLabel('Gender').selectOption('male');
   const nid = page.getByLabel('Bangladesh national ID number');
   for (const invalid of ['123456789','12345678901','123456789012345678','123456789A','12345 67890']) {
     await nid.fill(invalid);
@@ -40,11 +40,9 @@ test('Password registration opens the farmer workspace and marketplace actions m
     expect(await nid.evaluate((input: HTMLInputElement)=>input.validity.valid)).toBe(true);
   }
   await nid.fill(details.national_id);
-  await page.getByLabel('Gender').selectOption('male');
   await page.getByLabel('Permanent address').fill(details.permanent_address);
   await page.getByLabel('Present address').fill(details.present_address);
   await page.getByLabel('Ward number').fill(details.ward_number);
-  await page.getByLabel('Passport-size photo').setInputFiles({name:'portrait.png',mimeType:'image/png',buffer:Buffer.from(photo,'base64')});
   await page.getByLabel('Set password').fill(details.password);
   await page.getByLabel('Confirm password').fill(details.confirm_password);
   const mobile = page.getByRole('textbox',{name:/Mobile number/});

@@ -1,4 +1,6 @@
 'use client';
+import {BangladeshArea} from './bd-area';
+import type {Area} from '@/lib/bd-area';
 import dynamic from 'next/dynamic';
 import {useId,useState} from 'react';
 import {useQueryClient} from '@tanstack/react-query';
@@ -56,15 +58,51 @@ export function FarmLocationEditor({farm,perform,onSaved,locale='en'}:{farm:Farm
  </div>;
 }
 
-export function FarmCreateForm({perform,locale='en'}:{perform:Perform;locale?:string}){
- const [name,setName]=useState('');const [district,setDistrict]=useState('');const [selection,setSelection]=useState<AreaSelection|null>(null);const [consent,setConsent]=useState(false);const [saving,setSaving]=useState(false);
- return <form onSubmit={async e=>{e.preventDefault();setSaving(true);try{await perform(async()=>{
-  await request('/farms',{method:'POST',body:JSON.stringify({name,district,latitude:selection?.latitude??null,longitude:selection?.longitude??null,location_name:selection?.label??null,country:selection?.country??null,location_consent:selection?consent:false})});setName('');setDistrict('');setSelection(null);setConsent(false);
- },'Farm saved')}finally{setSaving(false)}}}>
-  <label>Farm name<input required maxLength={100} value={name} onChange={e=>setName(e.target.value)}/></label>
-  <LocationPicker key={selection?'selected':'unselected'} value={selection} onChange={area=>{setSelection(area);if(area)setDistrict(area.district)}} locale={locale}/>
-  <label>District / area name<input required maxLength={80} value={district} onChange={e=>setDistrict(e.target.value)}/></label>
-  <label className="checkbox-label"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>I consent to storing the selected coordinates for weather lookup. Clear the selection to save a district-only farm.</label>
-  <button type="submit" className="btn primary" disabled={saving||Boolean(selection&&!consent)}><Plus size={17}/>Create farm</button>
+export function FarmCreateForm({perform,locale='en',farm,onDone}:{perform:Perform;locale?:string;farm?:Farm;onDone?:()=>void}){
+ const t=(en:string,bn:string)=>locale==='bn'?bn:en;
+ const [name,setName]=useState(farm?.name||'');
+ const [district,setDistrict]=useState(farm?.district||'');
+ const [area,setArea]=useState<Area>(farm?.area||{});
+ const [selection,setSelection]=useState<AreaSelection|null>(()=>farm?.latitude!=null&&farm.longitude!=null?
+   {latitude:farm.latitude,longitude:farm.longitude,label:farm.location_name||farm.district,district:farm.district,country:farm.country||''}:null);
+ const [consent,setConsent]=useState(!!farm?.location_consent);
+ const [saving,setSaving]=useState(false);
+ const [cleared,setCleared]=useState(false);
+ const [revision,setRevision]=useState(0);
+ function clearPin(){
+   if(selection)setCleared(true);
+   setSelection(null);setConsent(false);setRevision(n=>n+1);
+ }
+ return <form onSubmit={async e=>{
+   e.preventDefault();setSaving(true);
+   try{await perform(async()=>{
+     const savedArea=area.district?Object.fromEntries(Object.entries(area).filter(([,v])=>!!v)):null;
+     await request(farm?'/farms/'+farm.id:'/farms',{method:farm?'PATCH':'POST',body:JSON.stringify({
+       name:name.trim(),district:district.trim(),area:savedArea,latitude:selection?.latitude??null,
+       longitude:selection?.longitude??null,location_name:selection?.label??null,
+       country:selection?.country??null,location_consent:!!selection&&consent})});
+     setName('');setDistrict('');setArea({});clearPin();setCleared(false);onDone?.();
+   },t('Farm saved','খামার সংরক্ষিত হয়েছে'))}finally{setSaving(false)}
+ }}>
+  <label>{t('Farm name','খামারের নাম')}<input required maxLength={100} value={name} onChange={e=>setName(e.target.value)}/></label>
+  <BangladeshArea locale={locale} area={area} change={(next,label)=>{
+    if(next.district!==area.district||next.division!==area.division)setDistrict(label||'');
+    setArea(next);clearPin();
+  }}/>
+  {!area.district&&<label>{t('District / area name','জেলা / এলাকার নাম')}<input required maxLength={80} value={district}
+    onChange={e=>{setDistrict(e.target.value);if(selection)clearPin()}}/></label>}
+  {cleared&&<p role="status">{t('Area changed. Choose your weather pin again if needed.','এলাকা বদলেছে। প্রয়োজনে আবার আবহাওয়ার স্থান বাছুন।')}</p>}
+  <LocationPicker key={revision} value={selection} onChange={point=>{
+    setConsent(false);setCleared(false);setSelection(point);
+    if(point&&!area.district&&!district)setDistrict(point.district);
+  }} locale={locale}/>
+  <label className="checkbox-label"><input type="checkbox" checked={consent} disabled={!selection} onChange={e=>setConsent(e.target.checked)}/>
+    {t('I confirm the pin matches this area and consent to storing it for weather lookup. Clear the pin to save without coordinates.',
+       'পিনটি এই এলাকার। আবহাওয়ার জন্য স্থানাঙ্ক সংরক্ষণে সম্মত। স্থানাঙ্ক ছাড়া রাখতে পিন সরান।')}</label>
+  <div className="row wrap">
+    <button type="submit" className="btn primary" disabled={saving||!name.trim()||!district.trim()||Boolean(selection&&!consent)}>
+      <Plus size={17}/>{farm?t('Save farm','খামার সংরক্ষণ'):t('Create farm','খামার তৈরি করুন')}</button>
+    {onDone&&<button type="button" className="btn secondary" onClick={onDone}>{t('Cancel','বাতিল')}</button>}
+  </div>
  </form>;
 }
